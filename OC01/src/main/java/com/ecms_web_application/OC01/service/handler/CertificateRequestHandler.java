@@ -26,7 +26,7 @@ import java.util.Objects;
 import java.util.stream.Stream;
 
 /**
- * Handler cho RequestType.CERTIFICATE_REQUEST (targetEntityType = ENROLLMENT, approverRoleCode = ACADEMIC_ADMIN).
+ * Handler cho RequestType.CERTIFICATE_REQUEST (targetEntityType = ENROLLMENT, approverRoleCodes = [ACADEMIC_ADMIN]).
  * - validateCreate : kiểm tra quyền + enrollment tồn tại
  * - onCreate       : DRAFT -> PENDING_APPROVAL + thông báo cho ACADEMIC_ADMIN / ADMIN kèm extraData
  * - onApprove      : PENDING_APPROVAL -> ISSUED + render PDF/QR + thông báo học viên & người trình duyệt

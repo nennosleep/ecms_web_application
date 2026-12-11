@@ -48,7 +48,7 @@ import CourseProgressCharts from '@/components/course/CourseProgressCharts';
 import { courseApi } from '@/services/api/course';
 import { requestApi } from '@/services/api/request/requestApi';
 import type { CourseDetailResponse } from '@/services/types/course/course';
-import { resolveMaxFinalScore } from '@/utils/courseScore';
+import { resolveMaxCertificateScore } from '@/utils/courseScore';
 
 const extractErrorMessage = (err: unknown, fallback: string): string => {
   const e = err as {
@@ -414,8 +414,10 @@ const CourseEditPage = () => {
           courseId={courseId}
           courseType={course.courseType}
           courseStatus={course.status}
-          maxScore={resolveMaxFinalScore(course)}
+          maxCertificateScore={resolveMaxCertificateScore(course)}
           certificateTypeId={course.certificateTypeId}
+          certificateTypeCode={course.certificateTypeCode}
+          course={course}
         />
       ),
     },

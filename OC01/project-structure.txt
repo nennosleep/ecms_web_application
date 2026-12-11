@@ -155,7 +155,6 @@ C:.
 |   |   |               |   |   |       
 |   |   |               |   |   +---enrollment
 |   |   |               |   |   |       CompleteEnrollmentRequest.java
-|   |   |               |   |   |       RecordFinalScoreRequest.java
 |   |   |               |   |   |       ReopenCompletionRequest.java
 |   |   |               |   |   |       ReopenGradeSheetRequest.java
 |   |   |               |   |   |       ReserveEnrollmentRequest.java
@@ -251,7 +250,6 @@ C:.
 |   |   |               |       |       EnrollmentResponse.java
 |   |   |               |       |       EnrollmentStatusLogResponse.java
 |   |   |               |       |       EnrollmentSummaryResponse.java
-|   |   |               |       |       FinalScoreImportResponse.java
 |   |   |               |       |       GradeReviewStatusResponse.java
 |   |   |               |       |       SessionAttendanceResponse.java
 |   |   |               |       |       
@@ -638,7 +636,6 @@ C:.
 |               |               |       EnrollmentStatusTransitionTest.java
 |               |               |       EnrollmentSystemNotificationTest.java
 |               |               |       EnrollmentTransferTest.java
-|               |               |       FinalScoreEntryTest.java
 |               |               |       GradeSubmissionTest.java
 |               |               |       SessionAttendanceSaveTest.java
 |               |               |       
@@ -797,7 +794,6 @@ C:.
 |   |   |           |   |   |       
 |   |   |           |   |   +---enrollment
 |   |   |           |   |   |       CompleteEnrollmentRequest.class
-|   |   |           |   |   |       RecordFinalScoreRequest.class
 |   |   |           |   |   |       ReopenCompletionRequest.class
 |   |   |           |   |   |       ReopenGradeSheetRequest.class
 |   |   |           |   |   |       ReserveEnrollmentRequest.class
@@ -925,8 +921,6 @@ C:.
 |   |   |           |       |       EnrollmentResponse.class
 |   |   |           |       |       EnrollmentStatusLogResponse.class
 |   |   |           |       |       EnrollmentSummaryResponse.class
-|   |   |           |       |       FinalScoreImportResponse$RowIssue.class
-|   |   |           |       |       FinalScoreImportResponse.class
 |   |   |           |       |       GradeReviewStatusResponse.class
 |   |   |           |       |       SessionAttendanceResponse.class
 |   |   |           |       |       

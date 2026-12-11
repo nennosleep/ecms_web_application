@@ -271,7 +271,7 @@ export const REQUEST_TYPE_LABELS: Partial<Record<RequestType, string>> = {
   COURSE_DELETE: 'Xóa khóa học',
   COURSE_PRICE_CHANGE: 'Đổi học phí',
   COURSE_TEACHER_CHANGE: 'Đổi giảng viên chính',
-  COURSE_GRADE_APPROVAL: 'Phê duyệt bảng điểm',
+  COURSE_GRADE_APPROVAL: 'Phê duyệt bảng điểm chứng chỉ',
 
   SCHEDULE_CHANGE: 'Đổi lịch dạy',
   SCHEDULE_CANCEL: 'Hủy buổi học',

@@ -111,7 +111,7 @@ export default function AutoCompletionModal({
                 columns={[
                   { title: 'Mã HV', dataIndex: 'studentCode', width: 110 },
                   { title: 'Họ tên', dataIndex: 'studentName' },
-                  { title: 'Điểm', dataIndex: 'finalScore', width: 90, render: (value: number | null) => <strong>{value ?? 'Chưa có điểm'}</strong> },
+                  { title: 'Điểm chứng chỉ', dataIndex: 'certificateScore', width: 120, render: (value: number | null) => <strong>{value ?? 'Chưa có điểm'}</strong> },
                   { title: 'Vắng', dataIndex: 'absences', width: 110, render: (_, row: ClassifiedStudent) => `${row.absences}/${row.conductedSessions} (${row.absencePercent.toFixed(0)}%)` },
                   { title: 'Kết quả', width: 140, render: () => <Tag color="success">Hoàn thành (Đạt)</Tag> },
                 ]}
@@ -135,7 +135,7 @@ export default function AutoCompletionModal({
                 columns={[
                   { title: 'Mã HV', dataIndex: 'studentCode', width: 110 },
                   { title: 'Họ tên', dataIndex: 'studentName' },
-                  { title: 'Điểm', dataIndex: 'finalScore', width: 90, render: (value: number | null) => <span className="text-rose-600 font-semibold">{value ?? 'Chưa có điểm'}</span> },
+                  { title: 'Điểm chứng chỉ', dataIndex: 'certificateScore', width: 120, render: (value: number | null) => <span className="text-rose-600 font-semibold">{value ?? 'Chưa có điểm'}</span> },
                   { title: 'Vắng', dataIndex: 'absences', width: 110, render: (_, row: ClassifiedStudent) => `${row.absences}/${row.conductedSessions} (${row.absencePercent.toFixed(0)}%)` },
                   { title: 'Lý do', dataIndex: 'reason', render: (reason: string) => <span className="text-xs text-rose-600">{reason}</span> },
                   { title: 'Kết quả', width: 160, render: () => <Tag color="error">Hoàn thành (Không đạt)</Tag> },
@@ -157,7 +157,7 @@ export default function AutoCompletionModal({
                     columns={[
                       { title: 'Mã HV', dataIndex: 'studentCode', width: 110 },
                       { title: 'Họ tên', dataIndex: 'studentName' },
-                      { title: 'Điểm', dataIndex: 'finalScore', width: 90, render: (value: number | null) => value ?? <Tag color="orange">Chưa nhập</Tag> },
+                      { title: 'Điểm chứng chỉ', dataIndex: 'certificateScore', width: 120, render: (value: number | null) => value ?? <Tag color="orange">Chưa nhập</Tag> },
                       { title: 'Điểm danh', dataIndex: 'unmarkedSessions', width: 120, render: (value: number) => value > 0 ? <Tag color="warning">{`Còn ${value} buổi`}</Tag> : <Tag color="success">Đủ</Tag> },
                       { title: 'Nguyên nhân chặn', dataIndex: 'reason', render: (reason: string) => <span className="text-xs text-amber-700 font-medium">{reason}</span> },
                     ]}

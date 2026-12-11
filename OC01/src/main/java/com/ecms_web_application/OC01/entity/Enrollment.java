@@ -8,7 +8,6 @@ import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -75,15 +74,6 @@ public class Enrollment {
 
     @Column(name = "terminated_by")
     private Long terminatedBy;
-
-    @Column(name = "final_score", precision = 5, scale = 2)
-    private BigDecimal finalScore;
-
-    @Column(name = "score_recorded_at")
-    private LocalDateTime scoreRecordedAt;
-
-    @Column(name = "score_recorded_by")
-    private Long scoreRecordedBy;
 
     @Column(name = "completed_at")
     private LocalDateTime completedAt;

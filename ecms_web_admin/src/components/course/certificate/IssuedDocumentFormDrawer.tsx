@@ -77,6 +77,7 @@ interface Props {
   certificateTypeId?: number | null;
   certificateTypeCode?: string | null;
   course?: CourseDetailResponse;
+  scoreEditingLocked?: boolean;
   defaultKind?: DocumentKind;
   onCancel: () => void;
   onCreateDraft: (payload: IssueDocumentRequest) => Promise<void>;
@@ -178,8 +179,8 @@ function buildCenterCertificateHtml(
                 : ''
             }
             ${
-              evaluation.finalScore !== null
-                ? `<span>Điểm tổng kết: <strong>${evaluation.finalScore}</strong></span>`
+              evaluation.certificateScore !== null
+                ? `<span>Điểm chứng chỉ: <strong>${evaluation.certificateScore}</strong></span>`
                 : ''
             }
           </div>
@@ -404,6 +405,7 @@ const IssuedDocumentFormDrawer = ({
   certificateTypeId,
   certificateTypeCode,
   course,
+  scoreEditingLocked = false,
   defaultKind = 'CERTIFICATE',
   onCancel,
   onCreateDraft,
@@ -502,13 +504,15 @@ const IssuedDocumentFormDrawer = ({
     ['ACTIVE', 'COMPLETED'].includes(targetEnrollment!.status);
 
   const isDocumentEditable = !editingDoc || editingDoc.status === 'DRAFT';
-  const canEditScore = isEnrollmentEligible && isDocumentEditable;
+  const canEditScore = isEnrollmentEligible && isDocumentEditable && !scoreEditingLocked;
 
   const blockReason = !targetEnrollment
     ? ''
     : !isEnrollmentEligible
       ? `Học viên đang ở trạng thái "${ENROLLMENT_STATUS_LABEL[targetEnrollment.status] ?? targetEnrollment.status}". Chỉ có thể nhập điểm & tạo bản nháp khi học viên đang học (ACTIVE) hoặc đã hoàn thành (COMPLETED).`
-      : !isDocumentEditable
+      : scoreEditingLocked
+        ? 'Bảng điểm chứng chỉ đang chờ duyệt hoặc đã được duyệt. Chỉ có thể chỉnh sửa sau khi ADMIN mở lại bảng điểm.'
+        : !isDocumentEditable
         ? `Văn bằng hiện đang ở trạng thái "${editingDoc?.status}", không thể chỉnh sửa điểm.`
         : '';
 
@@ -519,8 +523,8 @@ const IssuedDocumentFormDrawer = ({
     form.resetFields();
     const existingScores = editingDoc?.scores ?? {};
     const templateFields = {
-      templateHtml: editingDoc?.templateHtml ?? undefined,
-      templateCss: editingDoc?.templateCss ?? undefined,
+      templateHtml: (editingDoc as any)?.templateHtml ?? undefined,
+      templateCss: (editingDoc as any)?.templateCss ?? undefined,
     };
 
     if (activeRule) {
@@ -529,12 +533,6 @@ const IssuedDocumentFormDrawer = ({
         const val = existingScores[col.key];
         if (typeof val === 'number') {
           initialRuleScores[col.key] = val;
-        } else if (
-          !editingDoc &&
-          col.key === 'final' &&
-          targetEnrollment?.finalScore != null
-        ) {
-          initialRuleScores[col.key] = targetEnrollment.finalScore;
         }
       });
 
@@ -564,22 +562,14 @@ const IssuedDocumentFormDrawer = ({
         documentKind: editingDoc.documentKind,
         cefrLevel: editingDoc.cefrLevel ?? undefined,
         overallResult: editingDoc.overallResult ?? undefined,
-        skillScores:
-          skillEntries.length > 0
-            ? skillEntries
-            : [{ skill: 'FinalScore', score: targetEnrollment?.finalScore ?? undefined }],
+        skillScores: skillEntries,
         ...templateFields,
       });
     } else if (targetEnrollment) {
       form.setFieldsValue({
         documentKind: defaultKind,
         overallResult: targetEnrollment.completionResult ?? 'PASSED',
-        skillScores: [
-          {
-            skill: 'FinalScore',
-            score: targetEnrollment.finalScore ?? undefined,
-          },
-        ],
+        skillScores: [],
       });
     }
   }, [open, loadingRule, activeRule, editingDoc, targetEnrollment, defaultKind, form]);
@@ -684,10 +674,8 @@ const IssuedDocumentFormDrawer = ({
         fullName: studentName,
       },
       scores: scoresObj,
-      finalScore:
-        (activeRule ? scoresObj[activeRule.totalColumn.key] : undefined) ??
-        targetEnrollment?.finalScore ??
-        null,
+      certificateScore:
+        (activeRule ? scoresObj[activeRule.totalColumn.key] : undefined) ?? null,
       cefrLevel: values.cefrLevel ?? null,
       resultStatus:
         values.overallResult === 'FAILED'
@@ -810,10 +798,7 @@ const IssuedDocumentFormDrawer = ({
             </Descriptions.Item>
           )}
           {targetEnrollment && (
-            <Descriptions.Item
-              label="Trạng thái học viên"
-              span={targetEnrollment.finalScore != null ? 1 : 2}
-            >
+            <Descriptions.Item label="Trạng thái học viên" span={2}>
               {targetEnrollment.status === 'COMPLETED' && targetEnrollment.completionResult ? (
                 <Tag color="purple">
                   Hoàn thành ({targetEnrollment.completionResult === 'PASSED' ? 'Đạt' : 'Không đạt'})
@@ -821,13 +806,6 @@ const IssuedDocumentFormDrawer = ({
               ) : (
                 <EnrollmentStatusTag status={targetEnrollment.status} />
               )}
-            </Descriptions.Item>
-          )}
-          {targetEnrollment?.finalScore != null && (
-            <Descriptions.Item label="Điểm tổng kết lớp">
-              <span className="font-semibold text-slate-800">
-                {targetEnrollment.finalScore}
-              </span>
             </Descriptions.Item>
           )}
         </Descriptions>
@@ -1007,7 +985,7 @@ const IssuedDocumentFormDrawer = ({
                                     className="!mb-0 flex-1"
                                     rules={[{ required: true, message: 'Nhập tên cột điểm' }]}
                                   >
-                                    <Input placeholder="VD: Listening, Reading, FinalScore..." />
+                                    <Input placeholder="VD: Listening, Reading, certificateScore..." />
                                   </Form.Item>
                                   <Form.Item
                                     {...restField}

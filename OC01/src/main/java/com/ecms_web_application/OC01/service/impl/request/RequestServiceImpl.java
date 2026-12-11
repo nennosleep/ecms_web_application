@@ -451,9 +451,8 @@ public class RequestServiceImpl implements RequestService {
         if (acc.isAdmin()) return;
 
         RequestType type = r.getRequestType();
-        String requiredRole = (type != null) ? type.getApproverRoleCode() : null;
-        if (requiredRole != null && acc.getRole() != null
-                && requiredRole.equals(acc.getRole().getCode())) {
+        List<String> requiredRoles = (type != null) ? type.getApproverRoleCodes() : List.of();
+        if (acc.getRole() != null && requiredRoles.contains(acc.getRole().getCode())) {
             return;
         }
         throw new ErrorHandler(HttpStatus.FORBIDDEN,
@@ -462,8 +461,8 @@ public class RequestServiceImpl implements RequestService {
 
     private void assertCanApprove(Long accountId, Request r) {
         RequestType type = r.getRequestType();
-        String requiredRole = (type != null) ? type.getApproverRoleCode() : null;
-        if (requiredRole == null) return;
+        List<String> requiredRoles = (type != null) ? type.getApproverRoleCodes() : List.of();
+        if (requiredRoles.isEmpty()) return;
 
         Account acc = accountRepository.findByIdWithRoleAndProfile(accountId)
                 .orElseThrow(() -> new ErrorHandler(HttpStatus.UNAUTHORIZED,
@@ -485,9 +484,9 @@ public class RequestServiceImpl implements RequestService {
 
         if (acc.isAdmin()) return;
 
-        if (acc.getRole() == null || !requiredRole.equals(acc.getRole().getCode())) {
+        if (acc.getRole() == null || !requiredRoles.contains(acc.getRole().getCode())) {
             throw new ErrorHandler(HttpStatus.FORBIDDEN,
-                    "Chỉ " + requiredRole + " mới được duyệt yêu cầu này");
+                    "Chỉ " + String.join(" hoặc ", requiredRoles) + " mới được duyệt yêu cầu này");
         }
     }
 

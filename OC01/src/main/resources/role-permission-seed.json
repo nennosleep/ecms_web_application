@@ -2,6 +2,24 @@
   "ADMIN": [
     "*"
   ],
+  "ACADEMIC_ADMIN": [
+    "GET:/api/enrollments",
+    "GET:/api/enrollments/{enrollmentId}",
+    "GET:/api/enrollments/{enrollmentId}/attendance",
+    "GET:/api/enrollments/{enrollmentId}/status-history",
+    "POST:/api/enrollments/{enrollmentId}/reserve",
+    "POST:/api/enrollments/{enrollmentId}/terminate",
+    "GET:/api/enrollments/course/{courseId}/roster/export",
+    "GET:/api/enrollments/course/{courseId}/grade-review-status",
+    "GET:/api/courses/{courseId}/sessions/{sessionId}/attendance",
+    "GET:/api/courses/{courseId}/sessions/{sessionId}/attendance/history",
+    "GET:/api/courses/{courseId}/attendance",
+    "GET:/api/courses/{courseId}/attendance/export",
+    "GET:/api/issued-documents/{id}",
+    "GET:/api/issued-documents/courses/{courseId}",
+    "GET:/api/issued-documents/students/{studentId}",
+    "GET:/api/issued-documents/{id}/download"
+  ],
   "INSTRUCTOR": [
     "GET:/api/courses",
     "GET:/api/courses/{id}",
@@ -74,13 +92,20 @@
     "GET:/api/enrollments/{enrollmentId}",
     "GET:/api/enrollments/{enrollmentId}/attendance",
     "GET:/api/enrollments/{enrollmentId}/status-history",
-    "PUT:/api/enrollments/{enrollmentId}/final-score",
     "POST:/api/enrollments/{enrollmentId}/complete",
     "POST:/api/enrollments/{enrollmentId}/reopen-completion",
     "GET:/api/enrollments/course/{courseId}/roster/export",
-    "POST:/api/enrollments/course/{courseId}/final-scores/import",
     "GET:/api/enrollments/course/{courseId}/grade-review-status",
-    "POST:/api/enrollments/course/{courseId}/grade-review/submit"
+    "POST:/api/enrollments/course/{courseId}/grade-review/submit",
+    "GET:/api/issued-documents/courses/{courseId}/score-template",
+    "POST:/api/issued-documents/courses/{courseId}/import-scores",
+    "POST:/api/issued-documents/draft",
+    "PUT:/api/issued-documents/{id}/draft",
+    "DELETE:/api/issued-documents/{id}/draft",
+    "POST:/api/issued-documents/{id}/submit-approval",
+    "GET:/api/issued-documents/{id}",
+    "GET:/api/issued-documents/courses/{courseId}",
+    "GET:/api/issued-documents/{id}/download"
   ],
   "LEAD": [
     "GET:/api/courses",
@@ -145,6 +170,9 @@
     "GET:/api/enrollments",
     "GET:/api/enrollments/{enrollmentId}",
     "GET:/api/enrollments/{enrollmentId}/attendance",
-    "GET:/api/enrollments/{enrollmentId}/status-history"
+    "GET:/api/enrollments/{enrollmentId}/status-history",
+    "GET:/api/issued-documents/my",
+    "GET:/api/issued-documents/{id}",
+    "GET:/api/issued-documents/{id}/download"
   ]
 }

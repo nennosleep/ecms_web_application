@@ -1,6 +1,5 @@
 package com.ecms_web_application.OC01.service;
 
-import com.ecms_web_application.OC01.dto.request.enrollment.RecordFinalScoreRequest;
 import com.ecms_web_application.OC01.dto.request.enrollment.CompleteEnrollmentRequest;
 import com.ecms_web_application.OC01.dto.request.enrollment.ReopenCompletionRequest;
 import com.ecms_web_application.OC01.dto.request.enrollment.ReopenGradeSheetRequest;
@@ -14,21 +13,17 @@ import com.ecms_web_application.OC01.dto.response.enrollment.AttendanceRecordRes
 import com.ecms_web_application.OC01.dto.response.enrollment.EnrollmentResponse;
 import com.ecms_web_application.OC01.dto.response.enrollment.EnrollmentStatusLogResponse;
 import com.ecms_web_application.OC01.dto.response.enrollment.EnrollmentSummaryResponse;
-import com.ecms_web_application.OC01.dto.response.enrollment.FinalScoreImportResponse;
 import com.ecms_web_application.OC01.dto.response.enrollment.SessionAttendanceResponse;
 import com.ecms_web_application.OC01.entity.enums.CompletionResult;
 import com.ecms_web_application.OC01.entity.enums.EnrollmentStatus;
 import com.ecms_web_application.OC01.entity.enums.EnrollmentType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
 public interface EnrollmentService {
     EnrollmentResponse createOfflineAfterPayment(Long invoiceId);
-    byte[] exportCourseRoster(Long courseId);
-    FinalScoreImportResponse importFinalScores(Long courseId, MultipartFile file);
     EnrollmentResponse createOnlineFromPaidInvoice(Long invoiceId);
     Page<EnrollmentResponse> search(EnrollmentType type, EnrollmentStatus status, CompletionResult completionResult, Long courseId,
                                     Long studentId, Long accountId, String search,
@@ -43,8 +38,9 @@ public interface EnrollmentService {
      * hoặc ghi danh đã TERMINATED/COMPLETED.
      */
     void terminateForRefund(Long invoiceId, Long actorId, String reason);
-    EnrollmentResponse recordFinalScore(Long enrollmentId, RecordFinalScoreRequest request);
     EnrollmentResponse complete(Long enrollmentId, CompleteEnrollmentRequest request);
+    /** Automatically completes an ONLINE enrollment after its calculated progress reaches 100%. */
+    void completeOnlineFromProgress(Long enrollmentId, Long courseId);
     /** Hoàn tác xét hoàn thành sai: đưa ghi danh COMPLETED về ACTIVE để xét lại. */
     EnrollmentResponse reopenCompletion(Long enrollmentId, ReopenCompletionRequest request);
     SessionAttendanceResponse getSessionAttendance(Long courseId, Long sessionId);

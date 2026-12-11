@@ -19,12 +19,12 @@ const ReopenGradeSheetAction = ({ courseId, onSuccess }: Props) => {
     setSubmitting(true);
     try {
       await enrollmentApi.reopenGradeSheet(courseId, { reason: values.reason.trim() });
-      toast.success('Đã mở lại bảng điểm để giảng viên chỉnh sửa và gửi duyệt lại');
+      toast.success('Đã mở lại bảng điểm chứng chỉ để giảng viên chỉnh sửa và gửi duyệt lại');
       setOpen(false);
       form.resetFields();
       onSuccess();
     } catch (err) {
-      showError(err, 'Mở lại bảng điểm thất bại');
+      showError(err, 'Mở lại bảng điểm chứng chỉ thất bại');
     } finally {
       setSubmitting(false);
     }
@@ -34,16 +34,16 @@ const ReopenGradeSheetAction = ({ courseId, onSuccess }: Props) => {
     <div style={{ paddingTop: 16, borderTop: '1px solid #f0f0f0', marginTop: 16 }}>
       <Space align="start" style={{ width: '100%', justifyContent: 'space-between' }}>
         <Typography.Text type="secondary" style={{ maxWidth: 460 }}>
-          Bảng điểm đã duyệt đang khóa sửa điểm và điểm danh. Chỉ mở lại khi phát hiện sai sót;
+          Bảng điểm chứng chỉ đã duyệt đang khóa sửa điểm và điểm danh. Chỉ mở lại khi phát hiện sai sót;
           thao tác mở khóa được ghi vào audit log.
         </Typography.Text>
         <Button danger icon={<UnlockOutlined />} onClick={() => setOpen(true)}>
-          Mở lại bảng điểm
+          Mở lại bảng điểm chứng chỉ
         </Button>
       </Space>
 
       <Modal
-        title="Mở lại bảng điểm đã duyệt"
+        title="Mở lại bảng điểm chứng chỉ đã duyệt"
         open={open}
         okText="Mở lại"
         cancelText="Hủy"
@@ -60,12 +60,12 @@ const ReopenGradeSheetAction = ({ courseId, onSuccess }: Props) => {
           type="warning"
           showIcon
           className="mb-4"
-          message="Bảng điểm sẽ chuyển về trạng thái nháp"
+          message="Bảng điểm chứng chỉ sẽ chuyển về trạng thái nháp"
           description={
             <span>
-              Giảng viên có thể sửa điểm cuối khóa và điểm danh, sau đó gửi duyệt lại. Với học viên
+              Giảng viên có thể sửa điểm chứng chỉ và điểm danh, sau đó gửi duyệt lại. Với học viên
               đã được xét hoàn thành, giảng viên cần Hoàn tác xét hoàn thành trước khi sửa điểm,
-              rồi xét lại sau khi bảng điểm được duyệt lại.
+              rồi xét lại sau khi bảng điểm chứng chỉ được duyệt lại.
             </span>
           }
         />

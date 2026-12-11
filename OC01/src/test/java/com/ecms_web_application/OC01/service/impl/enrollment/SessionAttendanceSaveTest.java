@@ -27,6 +27,7 @@ import com.ecms_web_application.OC01.repository.CourseResourceRepository;
 import com.ecms_web_application.OC01.repository.EnrollmentRepository;
 import com.ecms_web_application.OC01.repository.EnrollmentStatusLogRepository;
 import com.ecms_web_application.OC01.repository.InvoiceRepository;
+import com.ecms_web_application.OC01.repository.IssuedDocumentRepository;
 import com.ecms_web_application.OC01.repository.LeadRepository;
 import com.ecms_web_application.OC01.repository.ProgressRepository;
 import com.ecms_web_application.OC01.repository.RequestRepository;
@@ -98,6 +99,7 @@ class SessionAttendanceSaveTest {
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock RequestRepository requestRepository;
     @Mock RequestService requestService;
+    @Mock IssuedDocumentRepository issuedDocumentRepository;
     @InjectMocks EnrollmentServiceImpl service;
 
     private final List<AttendanceRecord> storedRecords = new ArrayList<>();

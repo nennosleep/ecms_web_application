@@ -23,7 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** Chuông khi tạo request: đơn nghỉ phép → giảng viên; bảng điểm → Admin/Academic Admin. */
+/** Chuông khi tạo request: đơn nghỉ phép → giảng viên; điểm chứng chỉ → Admin/Academic Admin. */
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -91,8 +91,8 @@ public class RequestCreatedNotificationListener {
         notificationService.sendNotification(NotificationRequest.builder()
                 .senderAccountId(request.getRequesterId())
                 .notificationType("REQUEST")
-                .title("Bảng điểm cuối khóa chờ phê duyệt")
-                .content("Giảng viên đã gửi bảng điểm khóa học '" + course.getTitle() + "' để phê duyệt.")
+                .title("Bảng điểm chứng chỉ chờ phê duyệt")
+                .content("Giảng viên đã gửi bảng điểm chứng chỉ của khóa '" + course.getTitle() + "' để phê duyệt.")
                 .referenceType("REQUEST")
                 .referenceId(request.getId())
                 .receiverAccountIds(distinctIds)

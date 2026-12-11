@@ -1,19 +1,15 @@
 // src/components/course/CourseEnrollmentList.tsx
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Alert, Button, DatePicker, Descriptions, Divider, Dropdown, Form, Input, InputNumber, Modal,
-  Select, Space, Table, Tag, Tooltip, Typography, Upload,
+  Alert, Button, DatePicker, Descriptions, Divider, Dropdown, Form, Input, Modal,
+  Select, Space, Table, Tag, Tooltip, Typography,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
   CheckCircleOutlined,
-  DownloadOutlined,
   EditOutlined,
   EyeOutlined,
-  FileExcelOutlined,
-  FormOutlined,
   HistoryOutlined,
-  LockOutlined,
   SafetyCertificateOutlined,
   UndoOutlined,
 } from '@ant-design/icons';
@@ -83,10 +79,12 @@ const priorityOf = (status: IssuedDocumentStatus | undefined | null) =>
 const pickDocForEnrollment = (
   docs: IssuedDocumentResponse[],
   enrollmentId: number,
+  documentKind: IssuedDocumentResponse['documentKind'],
 ): IssuedDocumentResponse | null => {
   let best: IssuedDocumentResponse | null = null;
   for (const doc of docs) {
     if (Number(doc.enrollmentId) !== enrollmentId) continue;
+    if (doc.documentKind !== documentKind) continue;
     if (!best || priorityOf(doc.status) < priorityOf(best.status)) {
       best = doc;
     }
@@ -94,11 +92,30 @@ const pickDocForEnrollment = (
   return best;
 };
 
+/**
+ * Điểm chứng chỉ lấy từ phiếu điểm (IssuedDocument.scores).
+ * Ưu tiên cột tổng kết của rule (TOTAL/total/overall), sau đó mới tới các khóa đơn lẻ.
+ */
+const CERTIFICATE_TOTAL_KEYS = ['certificateScore', 'TOTAL', 'total', 'overall', 'OVERALL'];
+
+const certificateScoreOf = (doc?: IssuedDocumentResponse | null): number | null => {
+  const scores = doc?.scores;
+  if (!scores) return null;
+  for (const key of CERTIFICATE_TOTAL_KEYS) {
+    const val = scores[key];
+    if (typeof val === 'number' && !Number.isNaN(val)) return val;
+    if (typeof val === 'string' && val.trim() !== '' && !Number.isNaN(Number(val))) {
+      return Number(val);
+    }
+  }
+  return null;
+};
+
 interface CourseEnrollmentListProps {
   courseId: number;
   courseType: CourseType;
   courseStatus: CourseStatus;
-  maxScore?: number;
+  maxCertificateScore?: number;
   certificateTypeId?: number | null;
   certificateTypeCode?: string | null;
   course?: CourseDetailResponse;
@@ -109,7 +126,7 @@ export default function CourseEnrollmentList({
   courseId,
   courseType,
   courseStatus,
-  maxScore = 100,
+  maxCertificateScore = 100,
   certificateTypeId,
   certificateTypeCode,
   course,
@@ -120,19 +137,11 @@ export default function CourseEnrollmentList({
   // Khóa ONLINE với INSTRUCTOR là read-only hoàn toàn.
   const canEditEnrollment = isAdmin() || hasRole('ACADEMIC_ADMIN');
   const courseOngoing = courseStatus === 'ONGOING';
+  const isReadOnlyCourse = courseStatus === 'CANCELLED' || courseStatus === 'ARCHIVED';
   const isHoldOverdue = (row?: EnrollmentResponse | null) =>
     Boolean(row && row.status === 'RESERVED' && row.holdEndDate && dayjs(row.holdEndDate).isBefore(dayjs(), 'day'));
   const canManageScores = isInstructor() && !isOnline;
   const canComplete = isInstructor() && !isOnline;
-  // Khớp guard BE requireScoreEntryAllowed: chỉ nhập điểm khi khóa đang diễn ra hoặc đã kết thúc.
-  const scoreEntryAllowed = courseStatus === 'ONGOING' || courseStatus === 'FINISHED';
-  const scoreEntryBlockedReason =
-    courseStatus === 'CANCELLED'
-      ? 'Khóa học đã bị hủy nên không thể nhập điểm cuối khóa.'
-      : courseStatus === 'ARCHIVED'
-        ? 'Khóa học đã được lưu trữ nên không thể nhập điểm cuối khóa.'
-        : 'Chỉ nhập điểm cuối khóa khi khóa học đang diễn ra hoặc đã kết thúc.';
-  const canExportRoster = (isAdmin() || isInstructor()) && !isOnline;
   const showActions = canEditEnrollment || (isInstructor() && !isOnline);
   const [searchParams, setSearchParams] = useSearchParams();
   const highlightParam = searchParams.get('highlight');
@@ -142,7 +151,6 @@ export default function CourseEnrollmentList({
 
   const [rows, setRows] = useState<EnrollmentResponse[]>([]);
   const [loading, setLoading] = useState(false);
-  const [exportingRoster, setExportingRoster] = useState(false);
   const [activeStatus, setActiveStatus] = useState<EnrollmentStatusFilter | undefined>(
     requestedStatus && enrollmentStatuses.includes(requestedStatus) ? requestedStatus : undefined,
   );
@@ -161,12 +169,8 @@ export default function CourseEnrollmentList({
   const [saving, setSaving] = useState(false);
   const [transferCourses, setTransferCourses] = useState<CourseResponse[]>([]);
   const [loadingTransferCourses, setLoadingTransferCourses] = useState(false);
-  const [scoreSaving, setScoreSaving] = useState(false);
-  const [importingScores, setImportingScores] = useState(false);
-  const [scoreOpen, setScoreOpen] = useState(false);
   const [reopenOpen, setReopenOpen] = useState(false);
   const [reopening, setReopening] = useState(false);
-  const [importResult, setImportResult] = useState<Awaited<ReturnType<typeof enrollmentApi.importFinalScores>> | null>(null);
   const [completionModalOpen, setCompletionModalOpen] = useState(false);
   const [analyzingCompletion, setAnalyzingCompletion] = useState(false);
   const [minPassScore, setMinPassScore] = useState<number>(50);
@@ -178,6 +182,9 @@ export default function CourseEnrollmentList({
   const [completing, setCompleting] = useState(false);
   // Grade review approval state
   const [gradeReviewStatus, setGradeReviewStatus] = useState<GradeReviewStatusResponse | null>(null);
+  const certificateScoreLocked = !isOnline && (
+    gradeReviewStatus?.status === 'PENDING_APPROVAL' || gradeReviewStatus?.status === 'APPROVED'
+  );
   const [submittingGradeReview, setSubmittingGradeReview] = useState(false);
   const [recallingGradeReview, setRecallingGradeReview] = useState(false);
   const [completingEnrollmentId, setCompletingEnrollmentId] = useState<number | null>(null);
@@ -191,7 +198,6 @@ export default function CourseEnrollmentList({
   const [certScoreImportOpen, setCertScoreImportOpen] = useState(false);
 
   const [form] = Form.useForm();
-  const [scoreForm] = Form.useForm();
   const editAction = Form.useWatch('editAction', form);
   const terminationReasonCategory = Form.useWatch('terminationReasonCategory', form);
 
@@ -201,7 +207,7 @@ export default function CourseEnrollmentList({
       const result = await courseApi.search({ type: 'OFFLINE', page: 0, size: 100 });
       setTransferCourses(
         ((result.content ?? []) as CourseResponse[]).filter((c) =>
-          c.id !== courseId && ['PLANNED', 'PUBLISHED', 'ONGOING'].includes(c.status),
+          c.id !== courseId && ['PUBLISHED', 'ONGOING'].includes(c.status),
         ),
       );
     } catch (err) {
@@ -235,9 +241,9 @@ export default function CourseEnrollmentList({
     try {
       const res = await enrollmentApi.submitGradeReview(courseId);
       setGradeReviewStatus(res);
-      toast.success('Đã gửi yêu cầu phê duyệt bảng điểm tới Quản trị viên');
+      toast.success('Đã gửi yêu cầu phê duyệt bảng điểm chứng chỉ tới Quản trị viên');
     } catch (err) {
-      showError(err, 'Không thể gửi duyệt bảng điểm');
+      showError(err, 'Không thể gửi duyệt bảng điểm chứng chỉ');
     } finally {
       setSubmittingGradeReview(false);
     }
@@ -248,11 +254,11 @@ export default function CourseEnrollmentList({
     setRecallingGradeReview(true);
     try {
       await requestApi.cancel(gradeReviewStatus.requestId);
-      toast.success('Đã thu hồi bảng điểm; có thể chỉnh sửa và gửi duyệt lại');
+      toast.success('Đã thu hồi bảng điểm chứng chỉ; có thể chỉnh sửa và gửi duyệt lại');
       await loadGradeReviewStatus();
       await loadEnrollments();
     } catch (err) {
-      showError(err, 'Không thể thu hồi bảng điểm');
+      showError(err, 'Không thể thu hồi bảng điểm chứng chỉ');
     } finally {
       setRecallingGradeReview(false);
     }
@@ -317,16 +323,19 @@ export default function CourseEnrollmentList({
   // Map enrollmentId -> document hiện hành (ưu tiên DRAFT > PENDING_APPROVAL > ISSUED > REVOKED)
   const docByEnrollmentId = useMemo(() => {
     const map = new Map<number, IssuedDocumentResponse>();
+    const expectedDocumentKind = certificateTypeId || certificateTypeCode
+      ? 'CERTIFICATE'
+      : 'TRANSCRIPT';
     courseDocuments.forEach((doc) => {
       const enrId = Number(doc.enrollmentId);
-      if (Number.isNaN(enrId)) return;
+      if (Number.isNaN(enrId) || doc.documentKind !== expectedDocumentKind) return;
       const prev = map.get(enrId);
       if (!prev || priorityOf(doc.status) < priorityOf(prev.status)) {
         map.set(enrId, doc);
       }
     });
     return map;
-  }, [courseDocuments]);
+  }, [courseDocuments, certificateTypeId, certificateTypeCode]);
 
   // Mở Drawer: luôn chọn đúng document hiện hành; nếu cache chưa có thì fetch lại.
   const openCertScoreDrawer = async (row: EnrollmentResponse) => {
@@ -339,7 +348,11 @@ export default function CourseEnrollmentList({
       try {
         const latestDocs = await issuedDocumentApi.getByCourse(courseId);
         setCourseDocuments(latestDocs ?? []);
-        existing = pickDocForEnrollment(latestDocs ?? [], Number(row.enrollmentId));
+        existing = pickDocForEnrollment(
+          latestDocs ?? [],
+          Number(row.enrollmentId),
+          certificateTypeId || certificateTypeCode ? 'CERTIFICATE' : 'TRANSCRIPT',
+        );
       } catch (err) {
         showError(err, 'Không tải được bản nháp chứng chỉ của học viên');
         return; // không mở drawer với editingDoc = null
@@ -420,12 +433,6 @@ export default function CourseEnrollmentList({
     });
   };
 
-  const openScoreEditor = (enrollment: EnrollmentResponse) => {
-    setSelectedEnrollment(enrollment);
-    setScoreOpen(true);
-    scoreForm.setFieldsValue({ finalScore: enrollment.finalScore ?? undefined });
-  };
-
   const saveEdit = async (values: Record<string, unknown>) => {
     if (!selectedEnrollment) return;
     const selectedAction = values.editAction as string;
@@ -439,42 +446,26 @@ export default function CourseEnrollmentList({
         });
       } else {
         const reason = selectedEnrollment.status === 'RESERVED'
-          ? values.terminationReasonCategory === 'Lý do khác'
-            ? `Lý do khác: ${String(values.terminationReasonDetail ?? '').trim()}`
+          ? values.terminationReasonCategory === 'L? do kh?c'
+            ? `L? do kh?c: ${String(values.terminationReasonDetail ?? '').trim()}`
             : String(values.terminationReasonCategory ?? '').trim()
           : String(values.reason ?? '').trim();
         await enrollmentApi.terminate(selectedEnrollment.enrollmentId, {
           reason,
-          ...(selectedEnrollment.status === 'RESERVED' && values.terminationReasonCategory === 'Chuyển khóa'
+          ...(selectedEnrollment.status === 'RESERVED' && values.terminationReasonCategory === 'Chuy?n kh?a'
             ? { targetCourseId: Number(values.targetCourseId) }
             : {}),
         });
       }
-      toast.success('Đã cập nhật ghi danh');
+      toast.success('?? c?p nh?t ghi danh');
       setEditOpen(false);
       setSelectedEnrollment(null);
       form.resetFields();
       await loadEnrollments();
     } catch (err) {
-      showError(err, 'Không thể cập nhật học viên');
+      showError(err, 'Kh?ng th? c?p nh?t h?c vi?n');
     } finally {
       setSaving(false);
-    }
-  };
-
-  const saveScore = async (values: { finalScore: number }) => {
-    if (!selectedEnrollment) return;
-    setScoreSaving(true);
-    try {
-      await enrollmentApi.recordFinalScore(selectedEnrollment.enrollmentId, { finalScore: Number(values.finalScore) });
-      toast.success('Đã cập nhật điểm cuối khóa');
-      setScoreOpen(false);
-      setSelectedEnrollment(null);
-      await loadEnrollments();
-    } catch (err) {
-      showError(err, 'Không thể cập nhật điểm cuối khóa');
-    } finally {
-      setScoreSaving(false);
     }
   };
 
@@ -500,53 +491,22 @@ export default function CourseEnrollmentList({
       setReopening(false);
     }
   };
-
-  const exportRoster = async () => {
-    setExportingRoster(true);
-    try {
-      const blob = await enrollmentApi.exportCourseRoster(courseId);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `course-${courseId}-roster.xlsx`;
-      link.click();
-      URL.revokeObjectURL(url);
-      toast.success('Đã tải danh sách Excel');
-    } catch (err) {
-      showError(err, 'Không thể xuất danh sách Excel');
-    } finally {
-      setExportingRoster(false);
-    }
-  };
-
-  const importScores = async (file: File) => {
-    setImportingScores(true);
-    try {
-      const result = await enrollmentApi.importFinalScores(courseId, file);
-      setImportResult(result);
-      await loadEnrollments();
-      if (result.issues.length === 0) toast.success(`Đã nhập điểm cho ${result.updated} học viên`);
-    } catch (err) {
-      showError(err, 'Không thể nhập bảng điểm');
-    } finally {
-      setImportingScores(false);
-    }
-  };
-
   const canCompleteEnrollment = (row: EnrollmentResponse) => {
     const eligibleExceptAbsence = row.completionBlockedReason?.startsWith('Vượt ngưỡng vắng tối đa') ?? false;
+    const certificateScore = certificateScoreOf(docByEnrollmentId.get(row.enrollmentId));
     return courseStatus === 'FINISHED'
       && gradeReviewStatus?.status === 'APPROVED'
       && row.status === 'ACTIVE'
-      && row.finalScore != null
+      && certificateScore != null
       && (row.completionEligible === true || eligibleExceptAbsence);
   };
 
   const canMarkEnrollmentPassed = (row: EnrollmentResponse) => {
-    const requiredScore = Number(gradeReviewStatus?.passScore ?? Math.round(maxScore / 2));
+    const requiredScore = Number(gradeReviewStatus?.passScore ?? Math.round(maxCertificateScore / 2));
+    const certificateScore = certificateScoreOf(docByEnrollmentId.get(row.enrollmentId));
     return row.completionEligible === true
-      && row.finalScore != null
-      && row.finalScore >= requiredScore;
+      && certificateScore != null
+      && certificateScore >= requiredScore;
   };
 
   const openCompletionModal = async () => {
@@ -563,6 +523,11 @@ export default function CourseEnrollmentList({
       if (selectedCompleteIds.length > 0) {
         activeStudents = activeStudents.filter((student) => selectedCompleteIds.includes(student.enrollmentId));
       }
+      // Điểm dùng để xét hoàn thành lấy từ phiếu điểm chứng chỉ.
+      activeStudents = activeStudents.map((student) => ({
+        ...student,
+        certificateScore: certificateScoreOf(docByEnrollmentId.get(student.enrollmentId)),
+      }));
 
       let matrix: Awaited<ReturnType<typeof enrollmentApi.courseAttendanceMatrix>> | null = null;
       try {
@@ -574,7 +539,7 @@ export default function CourseEnrollmentList({
       }
 
       const absenceLimit = resolveMaxAbsencePercent(matrix);
-      const passScore = Number(gradeReviewStatus?.passScore ?? Math.round(maxScore / 2));
+      const passScore = Number(gradeReviewStatus?.passScore ?? Math.round(maxCertificateScore / 2));
       setMaxAbsencePercent(absenceLimit);
       setMinPassScore(passScore);
 
@@ -718,23 +683,26 @@ export default function CourseEnrollmentList({
 
   if (!isOnline) {
     columns.splice(4, 0, {
-      title: 'Điểm cuối khóa',
-      dataIndex: 'finalScore',
+      title: 'Điểm chứng chỉ',
       width: 160,
-      render: (score: number | null) => (
-        <Space size={6}>
-          {score !== null && score !== undefined ? (
-            <span className="font-semibold text-slate-800">{score}</span>
-          ) : (
-            <Text type="secondary">Chưa cập nhật</Text>
-          )}
-          {score !== null && gradeReviewStatus?.status === 'PENDING_APPROVAL' && (
-            <Tag color="orange" bordered={false} className="!mr-0 text-[10px]">
-              Chờ duyệt
-            </Tag>
-          )}
-        </Space>
-      ),
+      render: (_: unknown, row: EnrollmentResponse) => {
+        const doc = docByEnrollmentId.get(row.enrollmentId);
+        const score = certificateScoreOf(doc);
+        return (
+          <Space size={6}>
+            {score !== null ? (
+              <span className="font-semibold text-slate-800">{score}</span>
+            ) : (
+              <Text type="secondary">Chưa cập nhật</Text>
+            )}
+            {doc?.status === 'PENDING_APPROVAL' && (
+              <Tag color="orange" bordered={false} className="!mr-0 text-[10px]">
+                Chờ duyệt
+              </Tag>
+            )}
+          </Space>
+        );
+      },
     });
   }
 
@@ -748,26 +716,7 @@ export default function CourseEnrollmentList({
           <Tooltip title="Xem chi tiết">
             <Button size="small" aria-label="Xem chi tiết" icon={<EyeOutlined />} onClick={() => openDetails(row)} />
           </Tooltip>
-          {canManageScores && !isOnline && row.status === 'ACTIVE' && (
-            gradeReviewStatus?.status === 'APPROVED' ? (
-              <Tooltip title="Bảng điểm đã được duyệt & công bố, không thể sửa">
-                <Button size="small" aria-label="Bảng điểm đã chốt" icon={<LockOutlined />} disabled />
-              </Tooltip>
-            ) : gradeReviewStatus?.status === 'PENDING_APPROVAL' ? (
-              <Tooltip title="Bảng điểm đang chờ duyệt — thu hồi để chỉnh sửa">
-                <Button size="small" aria-label="Bảng điểm đang chờ duyệt" icon={<FormOutlined />} disabled />
-              </Tooltip>
-            ) : !scoreEntryAllowed ? (
-              <Tooltip title={scoreEntryBlockedReason}>
-                <Button size="small" aria-label="Chưa thể nhập điểm cuối khóa" icon={<FormOutlined />} disabled />
-              </Tooltip>
-            ) : (
-              <Tooltip title="Cập nhật điểm cuối khóa">
-                <Button size="small" aria-label="Cập nhật điểm cuối khóa" icon={<FormOutlined />} onClick={() => openScoreEditor(row)} />
-              </Tooltip>
-            )
-          )}
-          {(canManageScores || canEditEnrollment) && (() => {
+          {!isReadOnlyCourse && (canManageScores || canEditEnrollment) && (() => {
             const existingDoc = docByEnrollmentId.get(row.enrollmentId);
             return (
               <Tooltip
@@ -788,7 +737,7 @@ export default function CourseEnrollmentList({
               </Tooltip>
             );
           })()}
-          {canManageScores && !isOnline && row.status === 'COMPLETED' && (
+          {!isReadOnlyCourse && canManageScores && !isOnline && courseStatus === 'FINISHED' && row.status === 'COMPLETED' && (
             <Tooltip title="Hoàn tác xét hoàn thành">
               <Button
                 size="small"
@@ -803,7 +752,7 @@ export default function CourseEnrollmentList({
               title={
                 canCompleteEnrollment(row)
                   ? 'Xét hoàn thành riêng học viên này'
-                  : row.completionBlockedReason || 'Cần bảng điểm được duyệt và đủ điều kiện xét hoàn thành.'
+                  : row.completionBlockedReason || 'Cần bảng điểm chứng chỉ được duyệt và đủ điều kiện xét hoàn thành.'
               }
             >
               <Dropdown
@@ -833,7 +782,7 @@ export default function CourseEnrollmentList({
               </Dropdown>
             </Tooltip>
           )}
-          {canEditEnrollment && !isOnline && !['TERMINATED', 'COMPLETED'].includes(row.status) && (
+          {!isReadOnlyCourse && canEditEnrollment && !isOnline && !['TERMINATED', 'COMPLETED'].includes(row.status) && (
             <Tooltip title="Chỉnh sửa">
               <Button size="small" aria-label="Chỉnh sửa" icon={<EditOutlined />} onClick={() => openEdit(row)} />
             </Tooltip>
@@ -846,6 +795,22 @@ export default function CourseEnrollmentList({
   return (
     <Space orientation="vertical" size="middle" className="w-full">
 
+      {courseStatus === 'CANCELLED' && (
+        <Alert
+          type="error"
+          showIcon
+          message="Khóa học đã bị hủy"
+          description="Các ghi danh đang hoạt động đã được chấm dứt và các hóa đơn chưa thanh toán đã bị hủy. Danh sách này đang ở chế độ chỉ đọc để tra cứu."
+        />
+      )}
+      {courseStatus === 'ARCHIVED' && (
+        <Alert
+          type="info"
+          showIcon
+          message="Khóa học đang ở trạng thái lưu trữ"
+          description="Dữ liệu ghi danh, điểm số và chứng chỉ được đóng băng ở chế độ chỉ đọc để tra cứu lịch sử."
+        />
+      )}
       {canComplete && courseStatus === 'FINISHED' && !isOnline && (
         <Alert
           type="warning"
@@ -906,7 +871,7 @@ export default function CourseEnrollmentList({
               courseStatus !== 'FINISHED'
                 ? 'Chỉ xét hoàn thành sau khi khóa học kết thúc.'
                 : gradeReviewStatus?.status !== 'APPROVED'
-                  ? 'Cần bảng điểm được Quản trị viên phê duyệt trước khi xét hoàn thành.'
+                  ? 'Cần bảng điểm chứng chỉ được Quản trị viên phê duyệt trước khi xét hoàn thành.'
                   : undefined
             }
           >
@@ -920,46 +885,16 @@ export default function CourseEnrollmentList({
             </Button>
           </Tooltip>
         )}
-        {canExportRoster && (
-          <Button icon={<DownloadOutlined />} loading={exportingRoster} onClick={() => void exportRoster()}>
-            Xuất Excel
-          </Button>
-        )}
-        {canManageScores && !isOnline && (
-          <Tooltip
-            title={
-              gradeReviewStatus?.status === 'APPROVED'
-                ? 'Bảng điểm đã được duyệt & công bố, không thể nhập lại'
-                : gradeReviewStatus?.status === 'PENDING_APPROVAL'
-                  ? 'Bảng điểm đang chờ duyệt — thu hồi để chỉnh sửa'
-                  : !scoreEntryAllowed
-                    ? scoreEntryBlockedReason
-                    : undefined
-            }
-          >
-            <Upload
-              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              showUploadList={false}
-              disabled={gradeReviewStatus?.status === 'APPROVED' || gradeReviewStatus?.status === 'PENDING_APPROVAL' || !scoreEntryAllowed}
-              beforeUpload={(file) => { void importScores(file); return false; }}
+        {!isReadOnlyCourse && (canManageScores || canEditEnrollment) && !isOnline && (
+          <Tooltip title={certificateScoreLocked ? 'Điểm chứng chỉ đã gửi duyệt hoặc đã duyệt; chỉ nhập lại sau khi ADMIN mở lại bảng điểm.' : undefined}>
+            <Button
+              icon={<SafetyCertificateOutlined />}
+              disabled={certificateScoreLocked}
+              onClick={() => setCertScoreImportOpen(true)}
             >
-              <Button
-                loading={importingScores}
-                icon={<FileExcelOutlined />}
-                disabled={gradeReviewStatus?.status === 'APPROVED' || gradeReviewStatus?.status === 'PENDING_APPROVAL' || !scoreEntryAllowed}
-              >
-                Nhập bảng điểm
-              </Button>
-            </Upload>
+              Nhập điểm chứng chỉ
+            </Button>
           </Tooltip>
-        )}
-        {(canManageScores || canEditEnrollment) && !isOnline && (
-          <Button
-            icon={<SafetyCertificateOutlined />}
-            onClick={() => setCertScoreImportOpen(true)}
-          >
-            Nhập điểm chứng chỉ
-          </Button>
         )}
         <Button onClick={() => void loadEnrollments()}>Tải lại</Button>
       </div>
@@ -1034,8 +969,8 @@ export default function CourseEnrollmentList({
                   : <EnrollmentStatusTag status={selectedEnrollment.status} />}
               </Descriptions.Item>
               {!isOnline && (
-                <Descriptions.Item label="Điểm cuối khóa">
-                  {selectedEnrollment.finalScore ?? 'Chưa cập nhật'}
+                <Descriptions.Item label="Điểm chứng chỉ">
+                  {certificateScoreOf(docByEnrollmentId.get(selectedEnrollment.enrollmentId)) ?? 'Chưa cập nhật'}
                 </Descriptions.Item>
               )}
               <Descriptions.Item label="Hóa đơn" span={2}>
@@ -1211,36 +1146,6 @@ export default function CourseEnrollmentList({
         </Form>
       </Modal>
 
-      <Modal
-        title="Cập nhật điểm cuối khóa"
-        open={scoreOpen}
-        confirmLoading={scoreSaving}
-        okText="Lưu điểm"
-        cancelText="Hủy"
-        onCancel={() => { setScoreOpen(false); setSelectedEnrollment(null); scoreForm.resetFields(); }}
-        onOk={() => scoreForm.submit()}
-        destroyOnHidden
-      >
-        {selectedEnrollment && (
-          <Alert
-            className="mb-4"
-            type="info"
-            showIcon
-            message={selectedEnrollment.studentName || `Ghi danh #${selectedEnrollment.enrollmentId}`}
-            description={`Điểm từ 0 đến ${maxScore}, tối đa 2 chữ số thập phân.`}
-          />
-        )}
-        <Form form={scoreForm} layout="vertical" onFinish={(values: { finalScore: number }) => void saveScore(values)}>
-          <Form.Item
-            name="finalScore"
-            label="Điểm cuối khóa"
-            rules={[{ required: true, message: 'Nhập điểm cuối khóa' }]}
-          >
-            <InputNumber min={0} max={maxScore} step={0.1} precision={2} className="w-full" />
-          </Form.Item>
-        </Form>
-      </Modal>
-
       <ReopenCompletionModal
         open={reopenOpen}
         studentName={selectedEnrollment?.studentName || (selectedEnrollment ? `Ghi danh #${selectedEnrollment.enrollmentId}` : undefined)}
@@ -1264,40 +1169,7 @@ export default function CourseEnrollmentList({
         onSelectedFailIdsChange={setSelectedFailIds}
       />
 
-      <Modal
-        title="Kết quả nhập bảng điểm"
-        open={Boolean(importResult)}
-        footer={<Button type="primary" onClick={() => setImportResult(null)}>Đóng</Button>}
-        onCancel={() => setImportResult(null)}
-        width={720}
-      >
-        {importResult && (
-          <>
-            <Alert
-              type={importResult.issues.length ? 'warning' : 'success'}
-              showIcon
-              message={`Đã cập nhật ${importResult.updated} học viên; bỏ qua ${importResult.skipped} dòng trống.`}
-              description={importResult.issues.length ? `${importResult.issues.length} dòng cần kiểm tra bên dưới.` : 'Không phát hiện dòng lỗi.'}
-              className="mb-4"
-            />
-            {importResult.issues.length > 0 && (
-              <Table
-                size="small"
-                rowKey={(issue: { row: number; enrollmentId: number | null }) => `${issue.row}-${issue.enrollmentId ?? 'unknown'}`}
-                pagination={{ pageSize: 8 }}
-                dataSource={importResult.issues}
-                columns={[
-                  { title: 'Dòng Excel', dataIndex: 'row', width: 100, render: (row: number) => row === 0 ? 'Thiếu dòng' : row },
-                  { title: 'Mã ghi danh', dataIndex: 'enrollmentId', width: 130, render: (id) => id ?? 'Chưa cập nhật' },
-                  { title: 'Cảnh báo', dataIndex: 'message' },
-                ]}
-              />
-            )}
-          </>
-        )}
-      </Modal>
-
-      <IssuedDocumentFormDrawer
+            <IssuedDocumentFormDrawer
         open={certDrawerOpen}
         loading={certDrawerSaving}
         editingDoc={editingCertDoc}
@@ -1305,6 +1177,7 @@ export default function CourseEnrollmentList({
         certificateTypeId={certificateTypeId ?? undefined}
         certificateTypeCode={certificateTypeCode ?? undefined}
         course={course}
+        scoreEditingLocked={certificateScoreLocked}
         onCancel={() => {
           setCertDrawerOpen(false);
           setEditingCertDoc(null);
@@ -1319,6 +1192,7 @@ export default function CourseEnrollmentList({
         courseId={courseId}
         courseCode={course?.code}
         certificateTypeName={course?.certificateTypeName}
+        locked={certificateScoreLocked}
         onClose={() => setCertScoreImportOpen(false)}
         onSuccess={async () => {
           await loadCourseDocuments();

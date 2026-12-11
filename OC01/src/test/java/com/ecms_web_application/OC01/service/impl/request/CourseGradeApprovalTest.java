@@ -5,6 +5,7 @@ import com.ecms_web_application.OC01.dto.response.request.RequestDetailResponse;
 import com.ecms_web_application.OC01.entity.Account;
 import com.ecms_web_application.OC01.entity.Enrollment;
 import com.ecms_web_application.OC01.entity.Role;
+import com.ecms_web_application.OC01.entity.certificate.IssuedDocument;
 import com.ecms_web_application.OC01.entity.course.Course;
 import com.ecms_web_application.OC01.entity.enums.CourseStatus;
 import com.ecms_web_application.OC01.entity.enums.CourseType;
@@ -21,6 +22,7 @@ import com.ecms_web_application.OC01.repository.AttendanceRecordRepository;
 import com.ecms_web_application.OC01.repository.AuditLogRepository;
 import com.ecms_web_application.OC01.repository.CourseRepository;
 import com.ecms_web_application.OC01.repository.EnrollmentRepository;
+import com.ecms_web_application.OC01.repository.IssuedDocumentRepository;
 import com.ecms_web_application.OC01.repository.RequestRepository;
 import com.ecms_web_application.OC01.repository.SessionRepository;
 import com.ecms_web_application.OC01.repository.StudentRepository;
@@ -73,6 +75,7 @@ class CourseGradeApprovalTest {
     @Mock AuditLogRepository auditLogRepository;
     @Mock EnrollmentRepository enrollmentRepository;
     @Mock StudentRepository studentRepository;
+    @Mock IssuedDocumentRepository issuedDocumentRepository;
 
     private RequestServiceImpl service;
     private Course course;
@@ -95,7 +98,6 @@ class CourseGradeApprovalTest {
         enrollment.setId(ENROLLMENT_ID);
         enrollment.setCourseId(COURSE_ID);
         enrollment.setStatus(EnrollmentStatus.ACTIVE);
-        enrollment.setFinalScore(new BigDecimal("85.00"));
 
         pending = new Request();
         pending.setId(REQUEST_ID);
@@ -109,7 +111,7 @@ class CourseGradeApprovalTest {
         pending.setPayload(gradePayload());
 
         CourseGradeApprovalHandler handler = new CourseGradeApprovalHandler(
-                courseRepository, attendanceRecordRepository, enrollmentRepository);
+                courseRepository, attendanceRecordRepository, enrollmentRepository, issuedDocumentRepository);
         RequestHandlerRegistry registry = new RequestHandlerRegistry(
                 List.of(handler), new GenericHandler());
         service = new RequestServiceImpl(
@@ -124,6 +126,8 @@ class CourseGradeApprovalTest {
         lenient().when(courseRepository.findById(COURSE_ID)).thenReturn(Optional.of(course));
         lenient().when(enrollmentRepository.findByCourseIdAndStatus(COURSE_ID, EnrollmentStatus.ACTIVE))
                 .thenReturn(List.of(enrollment));
+        lenient().when(issuedDocumentRepository.findByEnrollmentIdOrderByCreatedAtDesc(ENROLLMENT_ID))
+                .thenReturn(List.of(documentWithScore("85.00")));
         lenient().when(attendanceRecordRepository.countActiveEnrollmentsWithUnmarkedSessions(
                 eq(COURSE_ID), eq(EnrollmentStatus.ACTIVE), any())).thenReturn(0L);
     }
@@ -157,13 +161,14 @@ class CourseGradeApprovalTest {
 
     @Test
     void approvalBlockedWhenAScoreIsMissing() {
-        enrollment.setFinalScore(null);
+        org.mockito.Mockito.when(issuedDocumentRepository.findByEnrollmentIdOrderByCreatedAtDesc(ENROLLMENT_ID))
+                .thenReturn(List.of());
 
         ErrorHandler error = assertThrows(ErrorHandler.class,
                 () -> service.review(REQUEST_ID, approve("Duyệt")));
 
         assertEquals(HttpStatus.CONFLICT, error.getStatus());
-        assertTrue(error.getMessage().contains("Còn 1 học viên chưa có điểm cuối khóa"));
+        assertTrue(error.getMessage().contains("Còn 1 học viên chưa có điểm chứng chỉ"));
     }
 
     @Test
@@ -180,7 +185,8 @@ class CourseGradeApprovalTest {
 
     @Test
     void approvalBlockedWhenSnapshotNoLongerMatchesCurrentGrades() {
-        enrollment.setFinalScore(new BigDecimal("90"));
+        org.mockito.Mockito.when(issuedDocumentRepository.findByEnrollmentIdOrderByCreatedAtDesc(ENROLLMENT_ID))
+                .thenReturn(List.of(documentWithScore("90.00")));
 
         ErrorHandler error = assertThrows(ErrorHandler.class,
                 () -> service.review(REQUEST_ID, approve("Duyệt")));
@@ -214,16 +220,24 @@ class CourseGradeApprovalTest {
         payload.put("courseTitle", "Khóa duyệt điểm");
         payload.put("submittedAt", LocalDateTime.now().toString());
         payload.put("passScore", new BigDecimal("50"));
-        payload.put("maxFinalScore", 100);
+        payload.put("maxCertificateScore", 100);
         payload.put("totalStudents", 1);
         payload.put("passedCount", 1);
         payload.put("failedCount", 0);
         payload.put("noScoreCount", 0);
         payload.put("grades", List.of(Map.of(
                 "enrollmentId", ENROLLMENT_ID,
-                "finalScore", new BigDecimal("85.00"),
+                "certificateScore", new BigDecimal("85.00"),
                 "passed", true)));
         return payload;
+    }
+
+    private IssuedDocument documentWithScore(String total) {
+        IssuedDocument document = new IssuedDocument();
+        document.setId(1L);
+        document.setEnrollmentId(ENROLLMENT_ID);
+        document.setScores(Map.of("TOTAL", new BigDecimal(total)));
+        return document;
     }
 
     private void login(String roleCode, Long accountId) {

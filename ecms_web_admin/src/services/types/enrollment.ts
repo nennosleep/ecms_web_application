@@ -31,9 +31,7 @@ export interface EnrollmentResponse {
   terminationReason: string | null;
   terminatedAt?: string | null;
   terminatedBy?: number | null;
-  finalScore: number | null;
-  scoreRecordedAt?: string | null;
-  scoreRecordedBy?: number | null;
+  certificateScore: number | null;
   completedAt: string | null;
   completedBy?: number | null;
   completionResult?: CompletionResult | null;
@@ -46,12 +44,6 @@ export interface EnrollmentResponse {
   invoiceCode?: string | null;
   completionEligible?: boolean;
   completionBlockedReason?: string | null;
-}
-
-export interface FinalScoreImportResponse {
-  updated: number;
-  skipped: number;
-  issues: Array<{ row: number; enrollmentId: number | null; message: string }>;
 }
 
 export type GradeReviewStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
@@ -175,4 +167,3 @@ export interface AttendanceMatrixResponse {
 
 export interface HoldRequest { reason: string; startDate: string; endDate: string }
 export interface ReasonRequest { reason: string; targetCourseId?: number }
-export interface FinalScoreRequest { finalScore: number }

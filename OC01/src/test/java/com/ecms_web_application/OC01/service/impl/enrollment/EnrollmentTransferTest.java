@@ -16,6 +16,7 @@ import com.ecms_web_application.OC01.entity.enums.InvoiceStatus;
 import com.ecms_web_application.OC01.entity.enums.InvoiceType;
 import com.ecms_web_application.OC01.event.EnrollmentCreatedEvent;
 import com.ecms_web_application.OC01.event.EnrollmentStatusChangedEvent;
+import com.ecms_web_application.OC01.event.TransferInvoiceCreatedEvent;
 import com.ecms_web_application.OC01.exception.ErrorHandler;
 import com.ecms_web_application.OC01.repository.AccountRepository;
 import com.ecms_web_application.OC01.repository.AttendanceRecordRepository;
@@ -157,12 +158,14 @@ class EnrollmentTransferTest {
                 && log.getReason().equals(source.getTerminationReason())));
 
         ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
-        verify(eventPublisher, times(2)).publishEvent(events.capture());
+        verify(eventPublisher, times(3)).publishEvent(events.capture());
         assertTrue(events.getAllValues().stream().anyMatch(event -> event instanceof EnrollmentCreatedEvent createdEvent
                 && createdEvent.enrollmentId() == NEW_ENROLLMENT_ID));
         assertTrue(events.getAllValues().stream()
                 .anyMatch(event -> event instanceof EnrollmentStatusChangedEvent changedEvent
                         && changedEvent.newStatus() == EnrollmentStatus.TERMINATED));
+        assertTrue(events.getAllValues().stream().anyMatch(event -> event instanceof TransferInvoiceCreatedEvent transferEvent
+                && transferEvent.invoiceId() == ZERO_INVOICE_ID));
     }
 
     @Test
@@ -178,10 +181,10 @@ class EnrollmentTransferTest {
     }
 
     @Test
-    void transferToPlannedCourseCreatesPendingEnrollment() {
+    void transferToPublishedCourseCreatesPendingEnrollment() {
         Enrollment source = enrollment(EnrollmentStatus.RESERVED);
         stubBase(source, course(SOURCE_COURSE_ID, "CRS-OLD", CourseType.OFFLINE, CourseStatus.ONGOING),
-                course(TARGET_COURSE_ID, "CRS-PLANNED", CourseType.OFFLINE, CourseStatus.PLANNED));
+                course(TARGET_COURSE_ID, "CRS-PUBLISHED", CourseType.OFFLINE, CourseStatus.PUBLISHED));
 
         service.terminate(SOURCE_ID, transferRequest(TARGET_COURSE_ID));
 

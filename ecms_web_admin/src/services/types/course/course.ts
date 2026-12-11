@@ -83,8 +83,8 @@ export interface CourseResponse {
   copiedFromCourseId?: number;
   createdAt: string;
   updatedAt: string;
-  /** Thang điểm cuối khóa: 100 mặc định, 990 với khóa TOEIC. */
-  maxFinalScore?: number;
+  /** Thang điểm chứng chỉ: 100 mặc định, 990 với khóa TOEIC. */
+  maxCertificateScore?: number;
   certificateTypeId?: number | null;
   certificateTypeCode?: string | null;
   certificateTypeName?: string | null;

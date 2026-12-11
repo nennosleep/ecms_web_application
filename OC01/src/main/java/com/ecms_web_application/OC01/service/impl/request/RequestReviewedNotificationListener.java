@@ -89,14 +89,14 @@ public class RequestReviewedNotificationListener {
     private void notifyGradeApproved(Request r) {
         Course course = courseRepository.findById(r.getTargetEntityId()).orElse(null);
         String courseTitle = course == null ? "Khóa học #" + r.getTargetEntityId() : course.getTitle();
-        String content = "Bảng điểm cuối khóa '" + courseTitle + "' đã được phê duyệt và công bố.";
+        String content = "Bảng điểm khóa học '" + courseTitle + "' đã được phê duyệt và công bố.";
 
         List<Long> instructorIds = List.of(
                 r.getRequesterId(),
                 course == null || course.getTeacher() == null ? null : course.getTeacher().getId())
                 .stream().filter(Objects::nonNull).distinct().toList();
         if (!instructorIds.isEmpty()) {
-            send(r, "Bảng điểm cuối khóa đã được phê duyệt", content,
+            send(r, "Bảng điểm khóa học đã được phê duyệt", content,
                     instructorIds, "HIGH", "/admin/requests?requestId=" + r.getId());
         }
 
@@ -111,7 +111,7 @@ public class RequestReviewedNotificationListener {
                 .distinct()
                 .toList();
         if (!studentIds.isEmpty()) {
-            send(r, "Bảng điểm cuối khóa đã được phê duyệt", content,
+            send(r, "Bảng điểm khóa học đã được phê duyệt", content,
                     studentIds, "HIGH", "/student/grades");
         }
     }

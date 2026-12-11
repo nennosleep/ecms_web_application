@@ -2,7 +2,6 @@ package com.ecms_web_application.OC01.service.impl.enrollment;
 
 import com.ecms_web_application.OC01.config.SecurityUtils;
 import com.ecms_web_application.OC01.dto.request.StudentConvertFromLeadRequest;
-import com.ecms_web_application.OC01.dto.request.enrollment.RecordFinalScoreRequest;
 import com.ecms_web_application.OC01.dto.request.enrollment.CompleteEnrollmentRequest;
 import com.ecms_web_application.OC01.dto.request.enrollment.ReopenCompletionRequest;
 import com.ecms_web_application.OC01.dto.request.enrollment.ReopenGradeSheetRequest;
@@ -19,13 +18,14 @@ import com.ecms_web_application.OC01.dto.response.enrollment.EnrollmentSummaryRe
 import com.ecms_web_application.OC01.dto.request.request.RequestCreateRequest;
 import com.ecms_web_application.OC01.dto.response.enrollment.GradeReviewStatusResponse;
 import com.ecms_web_application.OC01.entity.request.Request;
+import com.ecms_web_application.OC01.entity.certificate.IssuedDocument;
 import com.ecms_web_application.OC01.service.request.RequestService;
 import com.ecms_web_application.OC01.dto.response.enrollment.SessionAttendanceResponse;
-import com.ecms_web_application.OC01.dto.response.enrollment.FinalScoreImportResponse;
 import com.ecms_web_application.OC01.entity.*;
 import com.ecms_web_application.OC01.entity.enums.*;
 import com.ecms_web_application.OC01.exception.ErrorHandler;
 import com.ecms_web_application.OC01.generic.CourseScoreScale;
+import com.ecms_web_application.OC01.service.impl.certificate.CertificateScoreRuleHelper;
 import com.ecms_web_application.OC01.repository.*;
 import com.ecms_web_application.OC01.service.EnrollmentService;
 import com.ecms_web_application.OC01.service.StudentService;
@@ -49,10 +49,8 @@ import com.ecms_web_application.OC01.event.TransferInvoiceCreatedEvent;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
-import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -103,6 +101,8 @@ public class EnrollmentServiceImpl implements EnrollmentService {
     private final ApplicationEventPublisher eventPublisher;
     private final RequestRepository requestRepository;
     private final RequestService requestService;
+    private final IssuedDocumentRepository issuedDocumentRepository;
+    private final CertificateTypeRepository certificateTypeRepository;
 
 
     @Override
@@ -351,12 +351,12 @@ public class EnrollmentServiceImpl implements EnrollmentService {
                     ? evaluateCompletionEligibility(e, c)
                     : new CompletionEligibility(false, null);
 
-            boolean hideScore = shouldHideScoreFromStudent(c);
+            boolean hideScore = shouldHideScoreFromStudent(e);
 
             return EnrollmentResponse.from(e, enrollmentType(c), a != null ? a.getId() : null,
                     absences, studentName, studentCode, studentEmail, studentPhone,
                     courseTitle, courseCode, invoiceCode, eligibility.eligible(), eligibility.reason(),
-                    hideScore);
+                    hideScore, resolveCertificateScore(e.getId(), c));
         });
     }
 
@@ -364,11 +364,10 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         return course != null ? EnrollmentType.valueOf(course.getCourseType().name()) : null;
     }
 
-    /** Điểm cuối khóa OFFLINE chỉ được công bố cho học viên sau khi bảng điểm được duyệt. */
-    private boolean shouldHideScoreFromStudent(Course course) {
-        return SecurityUtils.hasRole("STUDENT") && course != null
-                && course.getCourseType() == CourseType.OFFLINE
-                && !"APPROVED".equals(getGradeReviewStatus(course.getId()).status());
+    /** Điểm chứng chỉ chỉ được công bố cho học viên sau khi xét hoàn thành ghi danh. */
+    private boolean shouldHideScoreFromStudent(Enrollment enrollment) {
+        return SecurityUtils.hasRole("STUDENT")
+                && enrollment.getStatus() != EnrollmentStatus.COMPLETED;
     }
 
     @Override
@@ -481,7 +480,7 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         }
         Course target = lockAndGetCourse(targetCourseId);
         if (target.getCourseType() != CourseType.OFFLINE
-                || (target.getStatus() != CourseStatus.PLANNED && target.getStatus() != CourseStatus.PUBLISHED
+                || (target.getStatus() != CourseStatus.PUBLISHED
                 && target.getStatus() != CourseStatus.ONGOING)) {
             throw new ErrorHandler(HttpStatus.CONFLICT, "Chọn một khóa OFFLINE tương đương đang nhận học viên");
         }
@@ -549,35 +548,45 @@ public class EnrollmentServiceImpl implements EnrollmentService {
 
     @Override
     @Transactional
-    public EnrollmentResponse recordFinalScore(Long enrollmentId, RecordFinalScoreRequest request) {
-        Enrollment enrollment = getEnrollmentForUpdate(enrollmentId);
-        requireInstructorCourseManager(enrollment.getCourseId(), "Chỉ giảng viên phụ trách mới được nhập điểm cho khóa học này");
-        requireOffline(enrollment);
-        if (enrollment.getStatus() != EnrollmentStatus.ACTIVE) {
-            throw new ErrorHandler(HttpStatus.CONFLICT, "Chỉ ghi điểm cho ghi danh ACTIVE");
-        }
-        Course course = courseRepository.findById(enrollment.getCourseId())
-                .orElseThrow(() -> new ErrorHandler(HttpStatus.NOT_FOUND, "Khóa học không tồn tại"));
-        requireScoreEntryAllowed(course);
-        requireNoPendingGradeRequest(course.getId());
-        requireGradeSheetEditable(course.getId(), "chỉnh sửa điểm cuối khóa");
-        int maxScore = CourseScoreScale.maxFinalScore(course);
-        BigDecimal finalScore = request.getFinalScore();
-        if (finalScore.compareTo(BigDecimal.valueOf(maxScore)) > 0 || finalScore.stripTrailingZeros().scale() > 2) {
-            throw new ErrorHandler(HttpStatus.BAD_REQUEST,
-                    "Điểm phải từ 0 đến " + maxScore + " và tối đa 2 chữ số thập phân");
-        }
-        enrollment.setFinalScore(finalScore);
-        enrollment.setScoreRecordedAt(LocalDateTime.now());
-        enrollment.setScoreRecordedBy(SecurityUtils.requireCurrentAccountId());
-        touch(enrollment);
-        return saveResponse(enrollment);
+    public EnrollmentResponse complete(Long enrollmentId, CompleteEnrollmentRequest request) {
+        return completeEnrollment(enrollmentId, null, request.result());
     }
 
     @Override
-    @Transactional
-    public EnrollmentResponse complete(Long enrollmentId, CompleteEnrollmentRequest request) {
-        return completeEnrollment(enrollmentId, null, request.result());
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void completeOnlineFromProgress(Long enrollmentId, Long courseId) {
+        Enrollment enrollment = getEnrollmentForUpdate(enrollmentId);
+        if (!courseId.equals(enrollment.getCourseId()) || enrollment.getStatus() != EnrollmentStatus.ACTIVE) {
+            return;
+        }
+        Course course = courseRepository.findById(courseId)
+                .orElseThrow(() -> new ErrorHandler(HttpStatus.NOT_FOUND, "Khóa học không tồn tại"));
+        if (course.getCourseType() != CourseType.ONLINE) {
+            return;
+        }
+
+        Progress progress = progressRepository
+                .findByEnrollment_IdAndCourse_IdAndProgressTypeAndReferenceId(
+                        enrollmentId, courseId, ProgressScope.COURSE, null)
+                .orElse(null);
+        if (progress == null || progress.getProgressPercentage() == null
+                || progress.getProgressPercentage().compareTo(BigDecimal.valueOf(100)) < 0
+                || Boolean.TRUE.equals(progress.getHasUncompletedNewContent())) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        enrollment.setStatus(EnrollmentStatus.COMPLETED);
+        enrollment.setCompletionResult(CompletionResult.PASSED);
+        enrollment.setCompletedAt(now);
+        enrollment.setCompletedBy(null); // System completed this enrollment.
+        enrollment.setUpdatedAt(now);
+        enrollment.setUpdatedBy(null);
+        Enrollment saved = enrollmentRepository.save(enrollment);
+        String reason = "Tự động hoàn thành ghi danh ONLINE khi tiến độ học tập đạt 100%";
+        saveStatusLog(saved.getId(), EnrollmentStatus.ACTIVE, EnrollmentStatus.COMPLETED, reason, null);
+        eventPublisher.publishEvent(new EnrollmentStatusChangedEvent(
+                saved.getId(), EnrollmentStatus.ACTIVE, EnrollmentStatus.COMPLETED, reason, null));
+        eventPublisher.publishEvent(new EnrollmentCompletedEvent(saved.getId(), CompletionResult.PASSED));
     }
 
     @Override
@@ -596,204 +605,26 @@ public class EnrollmentServiceImpl implements EnrollmentService {
                 "Hoàn tác xét hoàn thành: " + request.reason().trim());
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public byte[] exportCourseRoster(Long courseId) {
-        Course course = requireCourseManager(courseId,
-                "Bạn không có quyền xuất danh sách học viên của khóa này");
-        if (course.getCourseType() != CourseType.OFFLINE) {
-            throw new ErrorHandler(HttpStatus.BAD_REQUEST, "Bảng điểm chỉ áp dụng cho khóa OFFLINE");
-        }
-
-        List<Enrollment> enrollments = enrollmentRepository.findByCourseIdOrderByEnrolledAtAscIdAsc(courseId);
-        Set<Long> studentIds = enrollments.stream().map(Enrollment::getStudentId).filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Map<Long, Student> students = studentRepository.findAllById(studentIds).stream()
-                .collect(Collectors.toMap(Student::getId, student -> student));
-
-        try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            Sheet sheet = workbook.createSheet("Danh sach hoc vien");
-            Row title = sheet.createRow(0);
-            title.createCell(0).setCellValue("BẢNG ĐIỂM KHÓA HỌC");
-            Row courseMeta = sheet.createRow(1);
-            courseMeta.createCell(0).setCellValue("COURSE_ID");
-            courseMeta.createCell(1).setCellValue(courseId);
-            Row instruction = sheet.createRow(2);
-            instruction.createCell(0).setCellValue("Chỉ nhập điểm 0–" + CourseScoreScale.maxFinalScore(course)
-                    + " vào cột final_score; giữ nguyên enrollment_id và thông tin học viên.");
-
-            String[] headers = {"enrollment_id", "student_code", "student_name", "email", "status", "final_score"};
-            Row header = sheet.createRow(4);
-            CellStyle headerStyle = workbook.createCellStyle();
-            Font headerFont = workbook.createFont();
-            headerFont.setBold(true);
-            headerStyle.setFont(headerFont);
-            for (int col = 0; col < headers.length; col++) {
-                Cell cell = header.createCell(col);
-                cell.setCellValue(headers[col]);
-                cell.setCellStyle(headerStyle);
-            }
-
-            int rowIndex = 5;
-            for (Enrollment enrollment : enrollments) {
-                Student student = students.get(enrollment.getStudentId());
-                Row row = sheet.createRow(rowIndex++);
-                row.createCell(0).setCellValue(enrollment.getId());
-                row.createCell(1).setCellValue(student != null && student.getStudentCode() != null ? student.getStudentCode() : "");
-                row.createCell(2).setCellValue(student != null && student.getFullName() != null ? student.getFullName() : "");
-                row.createCell(3).setCellValue(student != null && student.getEmail() != null ? student.getEmail() : "");
-                row.createCell(4).setCellValue(enrollment.getStatus().name());
-                if (enrollment.getFinalScore() != null) row.createCell(5).setCellValue(enrollment.getFinalScore().doubleValue());
-            }
-            sheet.createFreezePane(0, 5);
-            sheet.setAutoFilter(new org.apache.poi.ss.util.CellRangeAddress(4, Math.max(4, rowIndex - 1), 0, headers.length - 1));
-            int[] widths = {18, 20, 32, 34, 18, 18};
-            for (int col = 0; col < widths.length; col++) sheet.setColumnWidth(col, widths[col] * 256);
-            workbook.write(output);
-            return output.toByteArray();
-        } catch (IOException ex) {
-            throw new ErrorHandler(HttpStatus.INTERNAL_SERVER_ERROR, "Không thể tạo file Excel danh sách học viên");
-        }
-    }
-
-    @Override
-    @Transactional
-    public FinalScoreImportResponse importFinalScores(Long courseId, MultipartFile file) {
-        Course course = requireInstructorCourseManager(courseId,
-                "Chỉ giảng viên phụ trách mới được nhập bảng điểm cho khóa này");
-        if (course.getCourseType() != CourseType.OFFLINE) {
-            throw new ErrorHandler(HttpStatus.BAD_REQUEST, "Chỉ nhập điểm cho khóa OFFLINE");
-        }
-        requireScoreEntryAllowed(course);
-        requireNoPendingGradeRequest(course.getId());
-        requireGradeSheetEditable(course.getId(), "nhập lại bảng điểm");
-        if (file == null || file.isEmpty() || file.getSize() > 10 * 1024 * 1024
-                || file.getOriginalFilename() == null
-                || !file.getOriginalFilename().toLowerCase(Locale.ROOT).endsWith(".xlsx")) {
-            throw new ErrorHandler(HttpStatus.BAD_REQUEST, "Vui lòng chọn file Excel .xlsx không quá 10 MB");
-        }
-
-        List<FinalScoreImportResponse.RowIssue> issues = new ArrayList<>();
-        int maxScore = CourseScoreScale.maxFinalScore(course);
-        Set<Long> seenEnrollmentIds = new HashSet<>();
-        Set<Long> suppliedEnrollmentIds = new HashSet<>();
-        int updated = 0;
-        int skipped = 0;
-        Long actorId = SecurityUtils.requireCurrentAccountId();
-        DataFormatter formatter = new DataFormatter(Locale.US);
-
-        try (Workbook workbook = new XSSFWorkbook(file.getInputStream())) {
-            Sheet sheet = workbook.getNumberOfSheets() > 0 ? workbook.getSheetAt(0) : null;
-            if (sheet == null || !"COURSE_ID".equals(cellText(sheet.getRow(1), 0, formatter))
-                    || !String.valueOf(courseId).equals(cellText(sheet.getRow(1), 1, formatter).replace(".0", ""))) {
-                throw new ErrorHandler(HttpStatus.BAD_REQUEST, "File không thuộc khóa học này; hãy tải file Excel mới từ khóa hiện tại");
-            }
-            String[] expectedHeaders = {"enrollment_id", "student_code", "student_name", "email", "status", "final_score"};
-            for (int col = 0; col < expectedHeaders.length; col++) {
-                if (!expectedHeaders[col].equalsIgnoreCase(cellText(sheet.getRow(4), col, formatter))) {
-                    throw new ErrorHandler(HttpStatus.BAD_REQUEST, "Cấu trúc file không hợp lệ; hãy dùng file Excel đã xuất từ hệ thống");
-                }
-            }
-
-            for (int rowIndex = 5; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
-                Row row = sheet.getRow(rowIndex);
-                if (row == null || isRowBlank(row, formatter)) { skipped++; continue; }
-                int excelRow = rowIndex + 1;
-                Long enrollmentId = parseLongCell(row.getCell(0), formatter);
-                if (enrollmentId == null) {
-                    issues.add(new FinalScoreImportResponse.RowIssue(excelRow, null, "Thiếu hoặc sai enrollment_id"));
-                    continue;
-                }
-                if (!seenEnrollmentIds.add(enrollmentId)) {
-                    issues.add(new FinalScoreImportResponse.RowIssue(excelRow, enrollmentId, "Học viên bị lặp trong file"));
-                    continue;
-                }
-                suppliedEnrollmentIds.add(enrollmentId);
-                Enrollment enrollment = enrollmentRepository.findById(enrollmentId).orElse(null);
-                if (enrollment == null || !courseId.equals(enrollment.getCourseId())) {
-                    issues.add(new FinalScoreImportResponse.RowIssue(excelRow, enrollmentId, "Mã ghi danh không thuộc khóa học này"));
-                    continue;
-                }
-                Student student = studentRepository.findById(enrollment.getStudentId()).orElse(null);
-                String expectedCode = student != null ? nullToEmpty(student.getStudentCode()) : "";
-                String expectedName = student != null ? nullToEmpty(student.getFullName()) : "";
-                String expectedEmail = student != null ? nullToEmpty(student.getEmail()) : "";
-                if (!expectedCode.equals(cellText(row, 1, formatter).trim())
-                        || !expectedName.equals(cellText(row, 2, formatter).trim())
-                        || !expectedEmail.equalsIgnoreCase(cellText(row, 3, formatter).trim())) {
-                    issues.add(new FinalScoreImportResponse.RowIssue(excelRow, enrollmentId, "Thông tin học viên không khớp; hãy xuất lại danh sách trước khi nhập"));
-                    continue;
-                }
-                if (!enrollment.getStatus().name().equalsIgnoreCase(cellText(row, 4, formatter).trim())) {
-                    issues.add(new FinalScoreImportResponse.RowIssue(excelRow, enrollmentId, "Trạng thái ghi danh đã thay đổi; hãy xuất lại danh sách trước khi nhập"));
-                    continue;
-                }
-                String scoreText = cellText(row, 5, formatter).trim();
-                if (scoreText.isEmpty()) { skipped++; continue; }
-                BigDecimal score;
-                try {
-                    Cell scoreCell = row.getCell(5);
-                    if (scoreCell != null && scoreCell.getCellType() == org.apache.poi.ss.usermodel.CellType.FORMULA) {
-                        throw new NumberFormatException();
-                    }
-                    score = new BigDecimal(scoreText.replace(',', '.')).stripTrailingZeros();
-                } catch (NumberFormatException ex) {
-                    issues.add(new FinalScoreImportResponse.RowIssue(excelRow, enrollmentId,
-                            "Điểm phải là số từ 0 đến " + maxScore));
-                    continue;
-                }
-                if (score.compareTo(BigDecimal.ZERO) < 0 || score.compareTo(BigDecimal.valueOf(maxScore)) > 0
-                        || Math.max(0, score.scale()) > 2) {
-                    issues.add(new FinalScoreImportResponse.RowIssue(excelRow, enrollmentId,
-                            "Điểm phải từ 0 đến " + maxScore + " và tối đa 2 chữ số thập phân"));
-                    continue;
-                }
-                if (enrollment.getStatus() != EnrollmentStatus.ACTIVE) {
-                    issues.add(new FinalScoreImportResponse.RowIssue(excelRow, enrollmentId, "Chỉ ghi điểm cho học viên đang học (ACTIVE)"));
-                    continue;
-                }
-                enrollment.setFinalScore(score.setScale(2, java.math.RoundingMode.UNNECESSARY));
-                enrollment.setScoreRecordedAt(LocalDateTime.now());
-                enrollment.setScoreRecordedBy(actorId);
-                touch(enrollment);
-                enrollmentRepository.save(enrollment);
-                updated++;
-            }
-            for (Enrollment enrollment : enrollmentRepository.findByCourseIdOrderByEnrolledAtAscIdAsc(courseId)) {
-                if (!suppliedEnrollmentIds.contains(enrollment.getId())) {
-                    issues.add(new FinalScoreImportResponse.RowIssue(0, enrollment.getId(),
-                            "Học viên này bị thiếu trong file Excel; chưa có thay đổi điểm"));
-                }
-            }
-        } catch (IOException ex) {
-            throw new ErrorHandler(HttpStatus.BAD_REQUEST, "Không đọc được file Excel; kiểm tra định dạng .xlsx");
-        }
-        return new FinalScoreImportResponse(updated, skipped, issues);
-    }
-
-    private String cellText(Row row, int column, DataFormatter formatter) {
-        if (row == null || row.getCell(column) == null) return "";
-        return formatter.formatCellValue(row.getCell(column)).trim();
-    }
-
-    private Long parseLongCell(Cell cell, DataFormatter formatter) {
-        if (cell == null || cell.getCellType() == org.apache.poi.ss.usermodel.CellType.FORMULA) return null;
-        try {
-            return new BigDecimal(formatter.formatCellValue(cell).trim()).longValueExact();
-        } catch (NumberFormatException | ArithmeticException ex) {
-            return null;
-        }
-    }
-
-    private boolean isRowBlank(Row row, DataFormatter formatter) {
-        for (int column = 0; column < 6; column++) {
-            if (!cellText(row, column, formatter).isEmpty()) return false;
-        }
-        return true;
-    }
-
     private String nullToEmpty(String value) {
         return value == null ? "" : value;
+    }
+
+    private BigDecimal resolveCertificateScore(Long enrollmentId, Course course) {
+        if (enrollmentId == null) return null;
+        String documentKind = course != null && course.getCertificateTypeId() != null ? "CERTIFICATE" : "TRANSCRIPT";
+        for (IssuedDocument doc : issuedDocumentRepository
+                .findByEnrollmentIdAndDocumentKindOrderByCreatedAtDesc(enrollmentId, documentKind)) {
+            if (doc == null || doc.getScores() == null || doc.getScores().isEmpty()) continue;
+            Map<String, Object> scores = doc.getScores();
+            for (String key : List.of("certificateScore", "TOTAL", "total", "overall", "OVERALL")) {
+                Object val = scores.get(key);
+                if (val instanceof Number num) return BigDecimal.valueOf(num.doubleValue());
+                if (val instanceof String text && !text.isBlank()) {
+                    try { return new BigDecimal(text.trim()); } catch (NumberFormatException ignored) { }
+                }
+            }
+        }
+        return null;
     }
 
     private EnrollmentResponse completeEnrollment(Long enrollmentId, Long expectedCourseId, CompletionResult result) {
@@ -812,10 +643,11 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         }
         if (course.getCourseType() == CourseType.OFFLINE) {
             if (!"APPROVED".equals(getGradeReviewStatus(course.getId()).status())) {
-                throw new ErrorHandler(HttpStatus.CONFLICT, "Bảng điểm chưa được duyệt, chưa thể xét hoàn thành");
+                throw new ErrorHandler(HttpStatus.CONFLICT, "Bảng điểm chứng chỉ chưa được duyệt, chưa thể xét hoàn thành");
             }
-            if (enrollment.getFinalScore() == null) {
-                throw new ErrorHandler(HttpStatus.CONFLICT, "Cần ghi nhận điểm cuối khóa trước khi xét hoàn thành");
+            BigDecimal certificateScore = resolveCertificateScore(enrollment.getId(), course);
+            if (certificateScore == null) {
+                throw new ErrorHandler(HttpStatus.CONFLICT, "Cần nhập điểm chứng chỉ trước khi xét hoàn thành");
             }
             AttendanceThreshold threshold = evaluateAttendanceThreshold(enrollment, course);
             if (threshold.notMarked() > 0) {
@@ -827,9 +659,9 @@ public class EnrollmentServiceImpl implements EnrollmentService {
                     throw new ErrorHandler(HttpStatus.CONFLICT, threshold.reason());
                 }
                 BigDecimal passScore = approvedPassScore(course);
-                if (enrollment.getFinalScore().compareTo(passScore) < 0) {
+                if (certificateScore.compareTo(passScore) < 0) {
                     throw new ErrorHandler(HttpStatus.CONFLICT,
-                            "Điểm cuối khóa " + enrollment.getFinalScore().stripTrailingZeros().toPlainString()
+                            "Điểm chứng chỉ " + certificateScore.stripTrailingZeros().toPlainString()
                                     + " thấp hơn điểm chuẩn đạt " + passScore.stripTrailingZeros().toPlainString()
                                     + "; học viên chỉ có thể được xét Không đạt");
                 }
@@ -1334,7 +1166,7 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         }
         if (gradeSheetPublished) {
             return new AttendanceEditability(false,
-                    "Bảng điểm đã được duyệt và công bố nên không thể chỉnh điểm danh", null);
+                    "Bảng điểm chứng chỉ đã được duyệt nên không thể chỉnh điểm danh", null);
         }
         return new AttendanceEditability(true, null, null);
     }
@@ -1542,10 +1374,10 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         }
         if (course.getCourseType() == CourseType.OFFLINE) {
             if (!"APPROVED".equals(getGradeReviewStatus(course.getId()).status())) {
-                return new CompletionEligibility(false, "Bảng điểm chưa được duyệt");
+                return new CompletionEligibility(false, "Bảng điểm chứng chỉ chưa được duyệt");
             }
-            if (enrollment.getFinalScore() == null) {
-                return new CompletionEligibility(false, "Cần ghi nhận điểm cuối khóa trước");
+            if (resolveCertificateScore(enrollment.getId(), course) == null) {
+                return new CompletionEligibility(false, "Cần nhập điểm chứng chỉ trước");
             }
             AttendanceThreshold threshold = evaluateAttendanceThreshold(enrollment, course);
             if (threshold.notMarked() > 0) {
@@ -1771,7 +1603,7 @@ public class EnrollmentServiceImpl implements EnrollmentService {
 
         return EnrollmentResponse.from(e, enrollmentType(c), accountId, absences,
                 studentName, studentCode, studentEmail, studentPhone, courseTitle, courseCode, invoiceCode,
-                false, null, shouldHideScoreFromStudent(c));
+                false, null, shouldHideScoreFromStudent(e), resolveCertificateScore(e.getId(), c));
     }
 
     private Invoice getInvoice(Long invoiceId) {
@@ -1807,9 +1639,10 @@ public class EnrollmentServiceImpl implements EnrollmentService {
     }
 
     private void ensureCourseCanEnroll(Course course) {
-        if (course.getStatus() == CourseStatus.CANCELLED || course.getStatus() == CourseStatus.ARCHIVED
-                || course.getStatus() == CourseStatus.FINISHED) {
-            throw new ErrorHandler(HttpStatus.CONFLICT, "Khóa học không còn nhận ghi danh");
+        if (course.getStatus() != CourseStatus.PUBLISHED && course.getStatus() != CourseStatus.ONGOING) {
+            throw new ErrorHandler(HttpStatus.CONFLICT,
+                    "Chỉ khóa PUBLISHED hoặc ONGOING mới được ghi danh (trạng thái hiện tại: "
+                            + course.getStatus() + ")");
         }
     }
 
@@ -1975,8 +1808,8 @@ public class EnrollmentServiceImpl implements EnrollmentService {
     }
 
     /**
-     * Điểm chuẩn đạt đã chốt trong bảng điểm được duyệt.
-     * Snapshot cũ thiếu passScore thì dùng nửa thang điểm của khóa.
+     * Điểm chuẩn đạt đã chốt trong bảng điểm chứng chỉ được duyệt.
+     * Snapshot cũ thiếu passScore thì dùng nửa thang điểm chứng chỉ tương ứng.
      */
     private BigDecimal approvedPassScore(Course course) {
         BigDecimal snapshot = requestRepository
@@ -1984,7 +1817,16 @@ public class EnrollmentServiceImpl implements EnrollmentService {
                 .filter(r -> r.getStatus() == RequestStatus.APPROVED)
                 .map(this::passScoreOf)
                 .orElse(null);
-        return snapshot != null ? snapshot : BigDecimal.valueOf(CourseScoreScale.maxFinalScore(course) / 2.0);
+        return snapshot != null ? snapshot : BigDecimal.valueOf(maxCertificateScore(course) / 2.0);
+    }
+
+    private int maxCertificateScore(Course course) {
+        if (course.getCertificateTypeId() != null) {
+            var certificateType = certificateTypeRepository.findById(course.getCertificateTypeId()).orElse(null);
+            var rule = CertificateScoreRuleHelper.getRule(certificateType != null ? certificateType.getCode() : null);
+            if (rule != null) return (int) Math.round(rule.totalMax());
+        }
+        return CourseScoreScale.maxCertificateScore(course);
     }
 
     private BigDecimal passScoreOf(Request request) {
@@ -2006,7 +1848,7 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         return null;
     }
 
-    /** Bảng điểm đã duyệt là bản chốt: không cho sửa điểm/nhập lại cho tới khi có yêu cầu mở lại. */
+    /** Bảng điểm chứng chỉ đã duyệt là bản chốt: chỉ ADMIN mở lại mới được sửa điểm. */
     private void requireGradeSheetEditable(Long courseId, String action) {
         boolean approved = requestRepository
                 .findLatestByTargetAndType("COURSE", courseId, RequestType.COURSE_GRADE_APPROVAL)
@@ -2014,36 +1856,8 @@ public class EnrollmentServiceImpl implements EnrollmentService {
                 .orElse(false);
         if (approved) {
             throw new ErrorHandler(HttpStatus.CONFLICT,
-                    "Bảng điểm đã được Quản trị viên phê duyệt và công bố; không thể " + action + ".");
+                    "Bảng điểm chứng chỉ đã được Quản trị viên phê duyệt; không thể " + action + ".");
         }
-    }
-
-    /** Bảng điểm đang chờ duyệt thì khóa điểm: giảng viên phải thu hồi đơn rồi mới sửa. */
-    private void requireNoPendingGradeRequest(Long courseId) {
-        boolean pending = requestRepository.existsByRequestTypeAndTargetEntityTypeAndTargetEntityIdAndStatus(
-                RequestType.COURSE_GRADE_APPROVAL, "COURSE", courseId, RequestStatus.PENDING);
-        if (pending) {
-            throw new ErrorHandler(HttpStatus.CONFLICT,
-                    "Bảng điểm đang chờ Quản trị viên duyệt — hãy thu hồi bảng điểm để chỉnh sửa");
-        }
-    }
-
-    /** Chỉ nhập điểm khi khóa đang diễn ra hoặc đã kết thúc; khóa chưa tới ONGOING chưa có buổi để chấm. */
-    private void requireScoreEntryAllowed(Course course) {
-        CourseStatus status = course.getStatus();
-        if (status == CourseStatus.ONGOING || status == CourseStatus.FINISHED) {
-            return;
-        }
-        if (status == CourseStatus.CANCELLED) {
-            throw new ErrorHandler(HttpStatus.CONFLICT,
-                    "Khóa học đã bị hủy nên không thể nhập điểm cuối khóa");
-        }
-        if (status == CourseStatus.ARCHIVED) {
-            throw new ErrorHandler(HttpStatus.CONFLICT,
-                    "Khóa học đã được lưu trữ nên không thể nhập điểm cuối khóa");
-        }
-        throw new ErrorHandler(HttpStatus.CONFLICT,
-                "Chỉ nhập điểm cuối khóa khi khóa học đang diễn ra hoặc đã kết thúc");
     }
 
     @Override
@@ -2083,25 +1897,19 @@ public class EnrollmentServiceImpl implements EnrollmentService {
     @Override
     @Transactional
     public GradeReviewStatusResponse submitGradeReview(Long courseId) {
-        Course course = requireCourseManager(courseId, "Bạn không có quyền gửi duyệt bảng điểm cho khóa này");
+        Course course = requireCourseManager(courseId, "Bạn không có quyền gửi duyệt bảng điểm chứng chỉ cho khóa này");
         if (course.getCourseType() != CourseType.OFFLINE) {
-            throw new ErrorHandler(HttpStatus.BAD_REQUEST, "Chỉ khóa học OFFLINE mới cần gửi duyệt bảng điểm");
+            throw new ErrorHandler(HttpStatus.BAD_REQUEST, "Chỉ khóa học OFFLINE mới cần gửi duyệt bảng điểm chứng chỉ");
         }
         if (course.getStatus() != CourseStatus.FINISHED) {
-            throw new ErrorHandler(HttpStatus.CONFLICT, "Chỉ gửi duyệt bảng điểm sau khi khóa học kết thúc");
+            throw new ErrorHandler(HttpStatus.CONFLICT, "Chỉ gửi duyệt bảng điểm chứng chỉ sau khi khóa học kết thúc");
         }
         List<Enrollment> enrollments = enrollmentRepository.findByCourseIdOrderByEnrolledAtAscIdAsc(courseId);
         List<Enrollment> activeEnrollments = enrollments.stream()
                 .filter(e -> e.getStatus() == EnrollmentStatus.ACTIVE)
                 .toList();
         if (activeEnrollments.isEmpty()) {
-            throw new ErrorHandler(HttpStatus.CONFLICT, "Khóa học chưa có học viên đang học để duyệt bảng điểm");
-        }
-        long activeWithScore = activeEnrollments.stream().filter(e -> e.getFinalScore() != null).count();
-        long missingScore = activeEnrollments.size() - activeWithScore;
-        if (missingScore > 0) {
-            throw new ErrorHandler(HttpStatus.CONFLICT,
-                    "Còn " + missingScore + " học viên chưa có điểm cuối khóa; hãy nhập đủ điểm trước khi gửi duyệt");
+            throw new ErrorHandler(HttpStatus.CONFLICT, "Khóa học chưa có học viên đang học để duyệt bảng điểm chứng chỉ");
         }
         long unmarkedStudents = attendanceRepository
                 .countActiveEnrollmentsWithUnmarkedSessions(courseId, EnrollmentStatus.ACTIVE, LocalDateTime.now());
@@ -2112,9 +1920,9 @@ public class EnrollmentServiceImpl implements EnrollmentService {
 
         if (requestRepository.existsByRequestTypeAndTargetEntityTypeAndTargetEntityIdAndStatus(
                 RequestType.COURSE_GRADE_APPROVAL, "COURSE", courseId, RequestStatus.PENDING)) {
-            throw new ErrorHandler(HttpStatus.CONFLICT, "Bảng điểm đang chờ duyệt, vui lòng không gửi lại");
+            throw new ErrorHandler(HttpStatus.CONFLICT, "Bảng điểm chứng chỉ đang chờ duyệt, vui lòng không gửi lại");
         }
-        requireGradeSheetEditable(courseId, "gửi duyệt lại bảng điểm");
+        requireGradeSheetEditable(courseId, "gửi duyệt lại bảng điểm chứng chỉ");
 
         long totalActive = activeEnrollments.size();
         List<Session> conductedSessions = sessionRepository.findConductedSessions(courseId, LocalDateTime.now());
@@ -2123,9 +1931,20 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         Map<Long, Student> students = studentRepository.findAllById(studentIds).stream()
                 .collect(Collectors.toMap(Student::getId, s -> s));
 
-        int maxFinalScore = CourseScoreScale.maxFinalScore(course);
-        // Điểm chuẩn = 50% thang điểm khóa (100→50, 990→495), khớp cách FE phân loại.
-        BigDecimal passScore = BigDecimal.valueOf(maxFinalScore / 2.0);
+        int maxCertificateScore = maxCertificateScore(course);
+        // Điểm chuẩn mặc định = 50% thang điểm chứng chỉ; nếu bảng điểm đã duyệt thì đây là snapshot.
+        BigDecimal passScore = BigDecimal.valueOf(maxCertificateScore / 2.0);
+
+        Map<Long, BigDecimal> certificateScores = new HashMap<>();
+        for (Enrollment e : activeEnrollments) {
+            certificateScores.put(e.getId(), resolveCertificateScore(e.getId(), course));
+        }
+        long activeWithScore = certificateScores.values().stream().filter(Objects::nonNull).count();
+        long missingScore = activeEnrollments.size() - activeWithScore;
+        if (missingScore > 0) {
+            throw new ErrorHandler(HttpStatus.CONFLICT,
+                    "Còn " + missingScore + " học viên chưa có điểm chứng chỉ; hãy nhập đủ điểm trước khi gửi duyệt");
+        }
 
         List<Map<String, Object>> gradeRows = new ArrayList<>();
         int passedCount = 0;
@@ -2133,11 +1952,11 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         for (Enrollment e : activeEnrollments) {
             Student s = students.get(e.getStudentId());
             AttendanceThreshold threshold = evaluateAttendanceThreshold(e, conductedSessions);
-            BigDecimal score = e.getFinalScore();
+            BigDecimal score = certificateScores.get(e.getId());
             boolean passed = false;
             String note = null;
             if (score == null) {
-                note = "Chưa có điểm cuối khóa";
+                note = "Chưa có điểm chứng chỉ";
                 noScoreCount++;
             } else if (threshold.notMarked() > 0) {
                 note = threshold.reason();
@@ -2154,7 +1973,7 @@ public class EnrollmentServiceImpl implements EnrollmentService {
             row.put("enrollmentId", e.getId());
             row.put("studentCode", s != null ? s.getStudentCode() : null);
             row.put("studentName", s != null ? s.getFullName() : null);
-            row.put("finalScore", score);
+            row.put("certificateScore", score);
             row.put("absenceCount", threshold.absent());
             row.put("totalSessions", threshold.applicable());
             row.put("maxAbsencePercent", attendanceMaxAbsencePercent);
@@ -2172,8 +1991,8 @@ public class EnrollmentServiceImpl implements EnrollmentService {
 
         RequestCreateRequest req = new RequestCreateRequest();
         req.setRequestType(RequestType.COURSE_GRADE_APPROVAL.name());
-        req.setTitle("Phê duyệt bảng điểm: " + course.getTitle());
-        req.setDescription(String.format("Giảng viên gửi duyệt bảng điểm cho khóa %s (%d/%d học viên đã có điểm)",
+        req.setTitle("Phê duyệt bảng điểm chứng chỉ: " + course.getTitle());
+        req.setDescription(String.format("Giảng viên gửi duyệt bảng điểm chứng chỉ cho khóa %s (%d/%d học viên đã có điểm)",
                 course.getCode(), activeWithScore, totalActive));
         req.setTargetEntityId(courseId);
 
@@ -2184,7 +2003,7 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         payload.put("submittedAt", LocalDateTime.now().toString());
         payload.put("submittedByName", submittedByName);
         payload.put("passScore", passScore);
-        payload.put("maxFinalScore", maxFinalScore);
+        payload.put("maxCertificateScore", maxCertificateScore);
         payload.put("maxAbsencePercent", attendanceMaxAbsencePercent);
         payload.put("scoredStudents", activeWithScore);
         payload.put("totalActiveStudents", totalActive);
@@ -2206,14 +2025,14 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         Course course = courseRepository.findById(courseId)
                 .orElseThrow(() -> new ErrorHandler(HttpStatus.NOT_FOUND, "Khóa học không tồn tại"));
         if (course.getCourseType() != CourseType.OFFLINE) {
-            throw new ErrorHandler(HttpStatus.BAD_REQUEST, "Chỉ khóa học OFFLINE mới có bảng điểm cần mở khóa");
+            throw new ErrorHandler(HttpStatus.BAD_REQUEST, "Chỉ khóa học OFFLINE mới có bảng điểm chứng chỉ cần mở khóa");
         }
         Request approval = requestRepository
                 .findLatestByTargetAndType("COURSE", courseId, RequestType.COURSE_GRADE_APPROVAL)
-                .orElseThrow(() -> new ErrorHandler(HttpStatus.CONFLICT, "Bảng điểm chưa từng được gửi duyệt"));
+                .orElseThrow(() -> new ErrorHandler(HttpStatus.CONFLICT, "Bảng điểm chứng chỉ chưa từng được gửi duyệt"));
         if (approval.getStatus() != RequestStatus.APPROVED) {
             throw new ErrorHandler(HttpStatus.CONFLICT,
-                    "Chỉ mở lại được bảng điểm đã duyệt (hiện tại: " + approval.getStatus() + ")");
+                    "Chỉ mở lại được bảng điểm chứng chỉ đã duyệt (hiện tại: " + approval.getStatus() + ")");
         }
 
         Long actorId = SecurityUtils.requireCurrentAccountId();
@@ -2221,8 +2040,8 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         Long requestId = approval.getId();
         String requestCode = approval.getRequestCode();
 
-        // Chuyển đơn duyệt sang CANCELLED để bỏ hiệu lực khóa bảng điểm/điểm danh.
-        // Snapshot bảng điểm đã duyệt vẫn giữ nguyên trong responseData để đối chiếu lịch sử.
+        // Chuyển đơn duyệt sang CANCELLED để bỏ hiệu lực khóa điểm chứng chỉ/điểm danh.
+        // Snapshot điểm chứng chỉ đã duyệt vẫn giữ nguyên để đối chiếu lịch sử.
         Map<String, Object> data = approval.getResponseData() != null
                 ? new HashMap<>(approval.getResponseData())
                 : new HashMap<>();

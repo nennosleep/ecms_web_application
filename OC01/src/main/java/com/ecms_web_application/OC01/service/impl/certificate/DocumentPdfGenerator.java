@@ -321,7 +321,7 @@ public class DocumentPdfGenerator {
 
     private String formatLabel(String key) {
         return switch (key) {
-            case "finalScore" -> "Điểm tổng kết (Final Score)";
+            case "certificateScore" -> "Điểm chứng chỉ";
             case "LISTENING", "listening" -> "Nghe (Listening)";
             case "READING", "reading" -> "Đọc (Reading)";
             case "SPEAKING", "speaking" -> "Nói (Speaking)";

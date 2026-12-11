@@ -98,8 +98,11 @@ export default function AppRouter() {
             <Route path="/admin/tuition-enrollment" element={<Navigate to="/admin/tuition" replace />} />
           </Route>
 
-          <Route element={<ProtectedRoute allowedRoles={[ROLE.ADMIN]} />}>
+          <Route element={<ProtectedRoute allowedRoles={[ROLE.ADMIN, ROLE.ACCOUNTANT]} />}>
             <Route path="/admin/reconciliation" element={<PaymentReconciliationPage />} />
+          </Route>
+
+          <Route element={<ProtectedRoute allowedRoles={[ROLE.ADMIN]} />}>
             <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
             <Route path="/admin/users" element={<UserListPage />} />
             <Route path="/admin/users/create" element={<UserCreatePage />} />

@@ -570,12 +570,6 @@
         "description": "Kết thúc ghi danh"
     },
     {
-        "method": "PUT",
-        "path": "/api/enrollments/{enrollmentId}/final-score",
-        "module": "enrollment",
-        "description": "Lưu điểm cuối khóa"
-    },
-    {
         "method": "POST",
         "path": "/api/enrollments/{enrollmentId}/complete",
         "module": "enrollment",
@@ -594,22 +588,16 @@
         "description": "Xuất danh sách học viên khóa học ra Excel"
     },
     {
-        "method": "POST",
-        "path": "/api/enrollments/course/{courseId}/final-scores/import",
-        "module": "enrollment",
-        "description": "Nhập bảng điểm cuối khóa từ Excel"
-    },
-    {
         "method": "GET",
         "path": "/api/enrollments/course/{courseId}/grade-review-status",
         "module": "enrollment",
-        "description": "Xem trạng thái duyệt bảng điểm cuối khóa"
+        "description": "Xem trạng thái duyệt bảng điểm chứng chỉ"
     },
     {
         "method": "POST",
         "path": "/api/enrollments/course/{courseId}/grade-review/submit",
         "module": "enrollment",
-        "description": "Gửi duyệt bảng điểm cuối khóa"
+        "description": "Gửi duyệt bảng điểm chứng chỉ"
     },
     {
         "method": "POST",
@@ -646,6 +634,96 @@
         "path": "/api/courses/{courseId}/attendance/export",
         "module": "enrollment",
         "description": "Xuất ma trận điểm danh khóa học ra Excel"
+    },
+    {
+        "method": "POST",
+        "path": "/api/issued-documents/draft",
+        "module": "certificate",
+        "description": "Tạo bản nháp phiếu điểm chứng chỉ"
+    },
+    {
+        "method": "PUT",
+        "path": "/api/issued-documents/{id}/draft",
+        "module": "certificate",
+        "description": "Cập nhật điểm trên bản nháp chứng chỉ"
+    },
+    {
+        "method": "DELETE",
+        "path": "/api/issued-documents/{id}/draft",
+        "module": "certificate",
+        "description": "Xóa bản nháp chứng chỉ"
+    },
+    {
+        "method": "POST",
+        "path": "/api/issued-documents/{id}/submit-approval",
+        "module": "certificate",
+        "description": "Gửi yêu cầu duyệt cấp chứng chỉ"
+    },
+    {
+        "method": "POST",
+        "path": "/api/issued-documents/{id}/publish",
+        "module": "certificate",
+        "description": "Phát hành chứng chỉ"
+    },
+    {
+        "method": "POST",
+        "path": "/api/issued-documents",
+        "module": "certificate",
+        "description": "Cấp chứng chỉ trực tiếp"
+    },
+    {
+        "method": "POST",
+        "path": "/api/issued-documents/courses/{courseId}/issue-bulk",
+        "module": "certificate",
+        "description": "Tạo nháp hoặc cấp chứng chỉ hàng loạt"
+    },
+    {
+        "method": "PATCH",
+        "path": "/api/issued-documents/{id}/revoke",
+        "module": "certificate",
+        "description": "Thu hồi chứng chỉ đã phát hành"
+    },
+    {
+        "method": "GET",
+        "path": "/api/issued-documents/courses/{courseId}/score-template",
+        "module": "certificate",
+        "description": "Tải mẫu nhập điểm chứng chỉ"
+    },
+    {
+        "method": "POST",
+        "path": "/api/issued-documents/courses/{courseId}/import-scores",
+        "module": "certificate",
+        "description": "Nhập điểm chứng chỉ từ Excel"
+    },
+    {
+        "method": "GET",
+        "path": "/api/issued-documents/{id}",
+        "module": "certificate",
+        "description": "Xem chi tiết chứng chỉ hoặc phiếu điểm"
+    },
+    {
+        "method": "GET",
+        "path": "/api/issued-documents/courses/{courseId}",
+        "module": "certificate",
+        "description": "Tra cứu chứng chỉ và phiếu điểm theo khóa học"
+    },
+    {
+        "method": "GET",
+        "path": "/api/issued-documents/students/{studentId}",
+        "module": "certificate",
+        "description": "Tra cứu chứng chỉ theo học viên"
+    },
+    {
+        "method": "GET",
+        "path": "/api/issued-documents/my",
+        "module": "certificate",
+        "description": "Tra cứu chứng chỉ của học viên đang đăng nhập"
+    },
+    {
+        "method": "GET",
+        "path": "/api/issued-documents/{id}/download",
+        "module": "certificate",
+        "description": "Tải chứng chỉ đã phát hành"
     },
     {
         "method": "GET",

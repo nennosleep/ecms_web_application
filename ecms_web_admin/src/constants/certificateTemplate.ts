@@ -94,7 +94,7 @@ export interface ResolvedCertificatePayload {
   };
   evaluation: {
     resultStatus: 'PASSED' | 'FAILED' | 'PENDING';
-    finalScore: number | null;
+    certificateScore: number | null;
     cefrLevel?: string | null;
     gradeLabelVi: string;
     gradeLabelEn: string;
@@ -259,7 +259,7 @@ export function buildInternalCertificatePayload(params: {
     dateOfBirth?: string | null;
   };
   scores?: Record<string, number | null | undefined>;
-  finalScore?: number | null;
+  certificateScore?: number | null;
   cefrLevel?: string | null;
   resultStatus?: 'PASSED' | 'FAILED' | 'PENDING';
 }): ResolvedCertificatePayload {
@@ -278,14 +278,14 @@ export function buildInternalCertificatePayload(params: {
     };
   });
 
-  // Tự động tính điểm tổng nếu chưa truyền finalScore nhưng đã có điểm thành phần
+  // Tự động tính điểm chứng chỉ nếu chưa truyền điểm tổng nhưng đã có điểm thành phần.
   const validScores = componentScores
     .map((c) => c.score)
     .filter((s): s is number => s !== null);
 
   const computedFinal =
-    typeof params.finalScore === 'number'
-      ? params.finalScore
+    typeof params.certificateScore === 'number'
+      ? params.certificateScore
       : validScores.length > 0
         ? Number(
             (
@@ -332,7 +332,7 @@ export function buildInternalCertificatePayload(params: {
     },
     evaluation: {
       resultStatus: resolvedStatus,
-      finalScore: computedFinal,
+      certificateScore: computedFinal,
       cefrLevel: params.cefrLevel || matchedGrade?.cefrEquivalent || null,
       gradeLabelVi: matchedGrade?.labelVi || (resolvedStatus === 'PASSED' ? 'Đạt' : 'Chưa xếp loại'),
       gradeLabelEn: matchedGrade?.labelEn || (resolvedStatus === 'PASSED' ? 'Passed' : 'Unclassified'),

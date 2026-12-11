@@ -10,6 +10,7 @@ import com.ecms_web_application.OC01.repository.CourseResourceRepository;
 import com.ecms_web_application.OC01.repository.EnrollmentRepository;
 import com.ecms_web_application.OC01.repository.EnrollmentStatusLogRepository;
 import com.ecms_web_application.OC01.repository.InvoiceRepository;
+import com.ecms_web_application.OC01.repository.IssuedDocumentRepository;
 import com.ecms_web_application.OC01.repository.LeadRepository;
 import com.ecms_web_application.OC01.repository.ProgressRepository;
 import com.ecms_web_application.OC01.repository.SessionRepository;
@@ -53,6 +54,7 @@ class EnrollmentServiceImplSeatCapacityTest {
     @Mock ProgressCalculationService progressCalculationService;
     @Mock EntityManager entityManager;
     @Mock PlatformTransactionManager transactionManager;
+    @Mock IssuedDocumentRepository issuedDocumentRepository;
     @InjectMocks EnrollmentServiceImpl service;
 
     @Test

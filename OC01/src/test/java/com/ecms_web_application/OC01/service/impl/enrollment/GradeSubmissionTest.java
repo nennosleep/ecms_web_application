@@ -4,6 +4,8 @@ import com.ecms_web_application.OC01.dto.request.request.RequestCreateRequest;
 import com.ecms_web_application.OC01.dto.response.enrollment.GradeReviewStatusResponse;
 import com.ecms_web_application.OC01.entity.Account;
 import com.ecms_web_application.OC01.entity.Enrollment;
+import com.ecms_web_application.OC01.entity.certificate.IssuedDocument;
+import com.ecms_web_application.OC01.entity.certificate.IssuedDocument;
 import com.ecms_web_application.OC01.entity.Role;
 import com.ecms_web_application.OC01.entity.Student;
 import com.ecms_web_application.OC01.entity.course.Course;
@@ -22,6 +24,7 @@ import com.ecms_web_application.OC01.repository.CourseResourceRepository;
 import com.ecms_web_application.OC01.repository.EnrollmentRepository;
 import com.ecms_web_application.OC01.repository.EnrollmentStatusLogRepository;
 import com.ecms_web_application.OC01.repository.InvoiceRepository;
+import com.ecms_web_application.OC01.repository.IssuedDocumentRepository;
 import com.ecms_web_application.OC01.repository.LeadRepository;
 import com.ecms_web_application.OC01.repository.ProgressRepository;
 import com.ecms_web_application.OC01.repository.RequestRepository;
@@ -92,6 +95,7 @@ class GradeSubmissionTest {
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock RequestRepository requestRepository;
     @Mock RequestService requestService;
+    @Mock IssuedDocumentRepository issuedDocumentRepository;
     @InjectMocks EnrollmentServiceImpl service;
 
     private final AtomicReference<Request> latestGradeRequest = new AtomicReference<>();
@@ -115,6 +119,10 @@ class GradeSubmissionTest {
 
         passed = enrollment(PASSED_ENROLLMENT_ID, 60L, new BigDecimal("85"));
         failed = enrollment(FAILED_ENROLLMENT_ID, 61L, new BigDecimal("40"));
+        lenient().when(issuedDocumentRepository.findByEnrollmentIdOrderByCreatedAtDesc(PASSED_ENROLLMENT_ID))
+                .thenReturn(List.of(documentWithScore(PASSED_ENROLLMENT_ID, "85")));
+        lenient().when(issuedDocumentRepository.findByEnrollmentIdOrderByCreatedAtDesc(FAILED_ENROLLMENT_ID))
+                .thenReturn(List.of(documentWithScore(FAILED_ENROLLMENT_ID, "40")));
 
         Student student1 = student(60L, "SV-01", "Học viên 1");
         Student student2 = student(61L, "SV-02", "Học viên 2");
@@ -185,12 +193,13 @@ class GradeSubmissionTest {
 
     @Test
     void submittingWithMissingScoreIsRejected() {
-        failed.setFinalScore(null);
+        when(issuedDocumentRepository.findByEnrollmentIdOrderByCreatedAtDesc(FAILED_ENROLLMENT_ID))
+                .thenReturn(List.of());
 
         ErrorHandler error = assertThrows(ErrorHandler.class, () -> service.submitGradeReview(COURSE_ID));
 
         assertEquals(HttpStatus.CONFLICT, error.getStatus());
-        assertEquals("Còn 1 học viên chưa có điểm cuối khóa; hãy nhập đủ điểm trước khi gửi duyệt",
+        assertEquals("Còn 1 học viên chưa có điểm chứng chỉ; hãy nhập đủ điểm trước khi gửi duyệt",
                 error.getMessage());
         verify(requestService, never()).create(any());
     }
@@ -251,8 +260,15 @@ class GradeSubmissionTest {
         enrollment.setStudentId(studentId);
         enrollment.setStatus(EnrollmentStatus.ACTIVE);
         enrollment.setEnrolledAt(LocalDateTime.now().minusDays(30));
-        enrollment.setFinalScore(score);
         return enrollment;
+    }
+
+    private IssuedDocument documentWithScore(Long enrollmentId, String total) {
+        IssuedDocument document = new IssuedDocument();
+        document.setId(enrollmentId);
+        document.setEnrollmentId(enrollmentId);
+        document.setScores(Map.of("TOTAL", new BigDecimal(total)));
+        return document;
     }
 
     private Student student(Long id, String code, String name) {

@@ -16,7 +16,7 @@ interface GradeSnapshot {
   enrollmentId: number;
   studentCode?: string;
   studentName?: string;
-  finalScore?: number | null;
+  certificateScore?: number | null;
   passScore?: number;
   absenceCount?: number;
   totalSessions?: number;
@@ -43,13 +43,16 @@ interface Props {
   request: RequestDetailResponse;
 }
 
+const scoreOf = (row: GradeSnapshot) => row.certificateScore ?? null;
+
 const isRowPassed = (row: GradeSnapshot, passScore: number, maxAbsencePercent: number) => {
   if (typeof row.passed === 'boolean') return row.passed;
-  if (row.finalScore == null) return false;
+  const score = scoreOf(row);
+  if (score == null) return false;
   const absencePercent = row.totalSessions
     ? ((row.absenceCount ?? 0) / row.totalSessions) * 100
     : 0;
-  return row.finalScore >= passScore && absencePercent <= maxAbsencePercent;
+  return score >= passScore && absencePercent <= maxAbsencePercent;
 };
 
 /**
@@ -68,17 +71,17 @@ const GradeApprovalPanel = ({ request }: Props) => {
 
   const title =
     request.status === 'APPROVED'
-      ? 'Bảng điểm đã duyệt & công bố'
+      ? 'Bảng điểm chứng chỉ đã duyệt'
       : request.status === 'PENDING'
-        ? 'Bảng điểm chờ duyệt'
-        : 'Bảng điểm';
+        ? 'Bảng điểm chứng chỉ chờ duyệt'
+        : 'Bảng điểm chứng chỉ';
 
   // Tính lại thống kê client-side nếu backend chưa cung cấp sẵn
   const stats = useMemo(() => {
     if (!grades.length) return { passed: 0, failed: 0, noScore: 0 };
     let passed = 0, failed = 0, noScore = 0;
     for (const g of grades) {
-      if (g.finalScore == null) { noScore++; continue; }
+      if (scoreOf(g) == null) { noScore++; continue; }
       if (isRowPassed(g, passScore, maxAbsencePercent)) passed++;
       else failed++;
     }
@@ -103,11 +106,12 @@ const GradeApprovalPanel = ({ request }: Props) => {
       render: (v: string) => <Text strong>{v || '—'}</Text>,
     },
     {
-      title: 'Điểm cuối khóa',
-      dataIndex: 'finalScore',
+      title: 'Điểm chứng chỉ',
+      dataIndex: 'certificateScore',
       width: 130,
       align: 'center',
-      render: (score: number | null | undefined, row) => {
+      render: (_score: number | null | undefined, row) => {
+        const score = scoreOf(row);
         if (score == null) return <Tag color="orange">Chưa có điểm</Tag>;
         const passed = isRowPassed(row, passScore, maxAbsencePercent);
         return (
@@ -142,7 +146,7 @@ const GradeApprovalPanel = ({ request }: Props) => {
       width: 170,
       align: 'center',
       render: (_, row) => {
-        if (row.finalScore == null)
+        if (scoreOf(row) == null)
           return <Tag icon={<QuestionCircleOutlined />} color="warning">Chưa đủ ĐK</Tag>;
         const passed = isRowPassed(row, passScore, maxAbsencePercent);
         return (

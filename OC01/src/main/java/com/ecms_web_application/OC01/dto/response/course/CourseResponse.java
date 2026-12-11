@@ -45,7 +45,7 @@ public class CourseResponse {
     private LocalDateTime updatedAt;
     private String learningMode;
     private List<Long> allowedRoomIds;
-    private Integer maxFinalScore;
+    private Integer maxCertificateScore;
 
     // Thông tin chứng chỉ gắn với khóa học
     private Long certificateTypeId;

@@ -19,7 +19,7 @@ const DAY_LABELS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const learningModeLabel = (mode?: string) =>
   mode === 'SEQUENTIAL' ? 'Tuần tự' : mode === 'AUTONOMOUS' ? 'Tự do' : 'Chưa cập nhật';
 
-const formatFinalScore = (score?: number | null) => {
+const formatCertificateScore = (score?: number | null) => {
   if (score === null || score === undefined) return 'Chưa có điểm';
   return Number.isInteger(score) ? String(score) : score.toFixed(2).replace(/\.?0+$/, '');
 };
@@ -110,11 +110,11 @@ const CourseOverviewCard = ({ course, enrollment }: Props) => {
 
         {course.courseType !== 'ONLINE' && (
           <>
-            <Descriptions.Item label="Điểm cuối khóa">
-              {enrollment?.finalScore === null && enrollment?.scorePublished === false ? (
+            <Descriptions.Item label="Điểm chứng chỉ">
+              {enrollment?.certificateScore === null && enrollment?.scorePublished === false ? (
                 <Text type="secondary">Chưa công bố</Text>
               ) : (
-                <Text strong>{formatFinalScore(enrollment?.finalScore)}</Text>
+                <Text strong>{formatCertificateScore(enrollment?.certificateScore)}</Text>
               )}
             </Descriptions.Item>
             <Descriptions.Item label="Kết quả hoàn thành khóa học">

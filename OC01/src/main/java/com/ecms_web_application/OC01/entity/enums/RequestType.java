@@ -1,11 +1,13 @@
 package com.ecms_web_application.OC01.entity.enums;
 
+import java.util.List;
+
 /**
  * Loại yêu cầu. Mỗi loại tự khai báo:
  *  - code              : giá trị lưu DB
  *  - displayName       : tên hiển thị cho UI
  *  - targetEntityType  : 'COURSE','SESSION','INVOICE','ENROLLMENT','STUDENT','LEAD','ACCOUNT','NONE'
- *  - approverRoleCode  : role phải có để duyệt (null = any, ADMIN luôn bypass)
+ *  - approverRoleCodes : các role được phép duyệt (rỗng = any, ADMIN luôn bypass)
  *
  * Thêm loại mới:
  *   1. Thêm 1 dòng vào enum này
@@ -21,7 +23,7 @@ public enum RequestType {
     COURSE_DELETE          ("COURSE_DELETE",           "Xóa khóa học",               "COURSE",     "ADMIN"),
     COURSE_PRICE_CHANGE    ("COURSE_PRICE_CHANGE",     "Đổi học phí",                "COURSE",     "ACADEMIC_ADMIN"),
     COURSE_TEACHER_CHANGE  ("COURSE_TEACHER_CHANGE",   "Đổi giảng viên chính",       "COURSE",     "ACADEMIC_ADMIN"),
-    COURSE_GRADE_APPROVAL  ("COURSE_GRADE_APPROVAL",   "Phê duyệt bảng điểm",        "COURSE",     "ACADEMIC_ADMIN"),
+    COURSE_GRADE_APPROVAL  ("COURSE_GRADE_APPROVAL",   "Phê duyệt bảng điểm chứng chỉ", "COURSE",  "ACADEMIC_ADMIN"),
 
     // ===== SESSION =====
     SCHEDULE_CHANGE        ("SCHEDULE_CHANGE",         "Đổi lịch dạy",               "SESSION",    "ACADEMIC_ADMIN"),
@@ -42,7 +44,7 @@ public enum RequestType {
     ENROLLMENT_TERMINATE   ("ENROLLMENT_TERMINATE",    "Chấm dứt ghi danh",          "ENROLLMENT", "ACADEMIC_ADMIN"),
     ENROLLMENT_RESERVE     ("ENROLLMENT_RESERVE",      "Bảo lưu ghi danh",           "ENROLLMENT", "ACADEMIC_ADMIN"),
     ENROLLMENT_RESUME      ("ENROLLMENT_RESUME",       "Quay lại sau bảo lưu",       "ENROLLMENT", "ACADEMIC_ADMIN"),
-    ENROLLMENT_TRANSFER    ("ENROLLMENT_TRANSFER",     "Chuyển khóa học",            "ENROLLMENT", "ADMIN"),
+    ENROLLMENT_TRANSFER    ("ENROLLMENT_TRANSFER",     "Chuyển khóa học",            "ENROLLMENT", "ACADEMIC_ADMIN", "ADMIN"),
 
     // ===== STUDENT =====
     STUDENT_STATUS_CHANGE  ("STUDENT_STATUS_CHANGE",   "Đổi trạng thái học viên",    "STUDENT",    "ACADEMIC_ADMIN"),
@@ -85,19 +87,19 @@ public enum RequestType {
     private final String code;
     private final String displayName;
     private final String targetEntityType;
-    private final String approverRoleCode;
+    private final List<String> approverRoleCodes;
 
-    RequestType(String code, String displayName, String targetEntityType, String approverRoleCode) {
+    RequestType(String code, String displayName, String targetEntityType, String... approverRoleCodes) {
         this.code = code;
         this.displayName = displayName;
         this.targetEntityType = targetEntityType;
-        this.approverRoleCode = approverRoleCode;
+        this.approverRoleCodes = approverRoleCodes == null ? List.of() : List.of(approverRoleCodes);
     }
 
     public String getCode() { return code; }
     public String getDisplayName() { return displayName; }
     public String getTargetEntityType() { return targetEntityType; }
-    public String getApproverRoleCode() { return approverRoleCode; }
+    public List<String> getApproverRoleCodes() { return approverRoleCodes; }
 
     public static RequestType fromCode(String code) {
         if (code == null || code.isBlank()) {

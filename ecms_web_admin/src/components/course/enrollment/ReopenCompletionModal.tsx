@@ -45,7 +45,7 @@ export default function ReopenCompletionModal({
           type="warning"
           showIcon
           message={studentName}
-          description="Học viên sẽ quay về trạng thái Đang học và kết quả hoàn thành bị xóa để xét lại. Điểm cuối khóa và bảng điểm đã duyệt được giữ nguyên."
+          description="Học viên sẽ quay về trạng thái Đang học và kết quả hoàn thành bị xóa để xét lại. Điểm chứng chỉ và bảng điểm đã duyệt được giữ nguyên."
         />
       )}
       <Form form={form} layout="vertical" onFinish={(values: { reason: string }) => void handleSubmit(values)}>

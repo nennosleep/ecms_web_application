@@ -34,6 +34,7 @@ interface CertificateScoreImportModalProps {
   courseId: number;
   courseCode?: string;
   certificateTypeName?: string | null;
+  locked?: boolean;
   onClose: () => void;
   onSuccess: () => void | Promise<void>;
 }
@@ -43,6 +44,7 @@ export const CertificateScoreImportModal: React.FC<CertificateScoreImportModalPr
   courseId,
   courseCode,
   certificateTypeName,
+  locked = false,
   onClose,
   onSuccess,
 }) => {
@@ -159,7 +161,7 @@ export const CertificateScoreImportModal: React.FC<CertificateScoreImportModalPr
           key="submit"
           type="primary"
           loading={uploading}
-          disabled={fileList.length === 0}
+          disabled={fileList.length === 0 || locked}
           onClick={handleUpload}
         >
           Tải lên & Lưu bản nháp
@@ -167,6 +169,14 @@ export const CertificateScoreImportModal: React.FC<CertificateScoreImportModalPr
       ]}
     >
       <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+        {locked && (
+          <Alert
+            type="warning"
+            showIcon
+            message="Điểm chứng chỉ đang bị khóa"
+            description="Bảng điểm đang chờ duyệt hoặc đã được duyệt. ADMIN cần mở lại bảng điểm trước khi nhập hoặc sửa điểm."
+          />
+        )}
         {/* Bước 1: Tải file mẫu */}
         <div
           style={{
@@ -205,6 +215,7 @@ export const CertificateScoreImportModal: React.FC<CertificateScoreImportModalPr
             Bước 2: Chọn file Excel đã điền điểm
           </Title>
           <Dragger
+            disabled={locked}
             accept=".xlsx"
             maxCount={1}
             fileList={fileList}

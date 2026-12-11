@@ -5,7 +5,9 @@ import com.ecms_web_application.OC01.dto.response.course.*;
 import com.ecms_web_application.OC01.entity.Account;
 import com.ecms_web_application.OC01.entity.course.*;
 import com.ecms_web_application.OC01.entity.enums.ResourceStatus;
+import com.ecms_web_application.OC01.generic.CourseScoreScale;
 import com.ecms_web_application.OC01.repository.CertificateTypeRepository;
+import com.ecms_web_application.OC01.service.impl.certificate.CertificateScoreRuleHelper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -95,7 +97,13 @@ public class CourseModuleMapper {
             certificateTypeRepository.findById(c.getCertificateTypeId()).ifPresent(certType -> {
                 r.setCertificateTypeCode(certType.getCode());
                 r.setCertificateTypeName(certType.getName());
+                CertificateScoreRuleHelper.ScoreRule rule = CertificateScoreRuleHelper.getRule(certType.getCode());
+                r.setMaxCertificateScore(rule != null
+                        ? (int) Math.round(rule.totalMax())
+                        : CourseScoreScale.maxCertificateScore(c));
             });
+        } else {
+            r.setMaxCertificateScore(CourseScoreScale.maxCertificateScore(c));
         }
 
         r.setCreatedAt(c.getCreatedAt());

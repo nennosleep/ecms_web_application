@@ -18,7 +18,7 @@ export interface CompletionCandidate {
   studentCode?: string | null;
   studentName?: string | null;
   studentEmail?: string | null;
-  finalScore?: number | null;
+  certificateScore?: number | null;
 }
 
 export interface ClassifiedStudent {
@@ -26,7 +26,7 @@ export interface ClassifiedStudent {
   studentCode: string;
   studentName: string;
   studentEmail: string;
-  finalScore: number | null;
+  certificateScore: number | null;
   conductedSessions: number;
   absences: number;
   absencePercent: number;
@@ -62,7 +62,7 @@ export function classifyCompletionStudents(params: {
     const conductedForStudent = summary
       ? summary.present + summary.absent + summary.excused + summary.notMarked
       : 0;
-    const score = s.finalScore;
+    const score = s.certificateScore;
 
     let eligible = true;
     let reason = '';
@@ -70,7 +70,7 @@ export function classifyCompletionStudents(params: {
 
     if (score === null || score === undefined) {
       eligible = false;
-      reason = 'Chưa có điểm cuối khóa';
+      reason = 'Chưa có điểm chứng chỉ';
     } else if (!isOnline && unmarked > 0) {
       eligible = false;
       reason = `Còn ${unmarked} buổi chưa điểm danh`;
@@ -97,7 +97,7 @@ export function classifyCompletionStudents(params: {
       studentCode: s.studentCode || 'Chưa có thông tin',
       studentName: s.studentName || `Ghi danh #${s.enrollmentId}`,
       studentEmail: s.studentEmail || 'Chưa có thông tin',
-      finalScore: score ?? null,
+      certificateScore: score ?? null,
       conductedSessions: conductedForStudent,
       absences,
       absencePercent: absencePct,

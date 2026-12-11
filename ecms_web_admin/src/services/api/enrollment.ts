@@ -7,11 +7,9 @@ import type {
   AttendanceRecordResponse,
   AttendanceStatus,
   GradeReviewStatusResponse,
-  FinalScoreImportResponse,
   EnrollmentResponse,
   EnrollmentSummaryResponse,
   EnrollmentStatusLogResponse,
-  FinalScoreRequest,
   HoldRequest,
   ReasonRequest,
   SessionAttendanceResponse,
@@ -28,21 +26,10 @@ export const enrollmentApi = {
     (await api.post<RequestResponse<EnrollmentResponse>>(API_ENDPOINT.ENROLLMENT_RESERVE(id), body)).data.data,
   terminate: async (id: number, body: ReasonRequest) =>
     (await api.post<RequestResponse<EnrollmentResponse>>(API_ENDPOINT.ENROLLMENT_TERMINATE(id), body)).data.data,
-  recordFinalScore: async (id: number, body: FinalScoreRequest) =>
-    (await api.put<RequestResponse<EnrollmentResponse>>(API_ENDPOINT.ENROLLMENT_FINAL_SCORE(id), body)).data.data,
   complete: async (id: number, result: 'PASSED' | 'FAILED') =>
     (await api.post<RequestResponse<EnrollmentResponse>>(API_ENDPOINT.ENROLLMENT_COMPLETE(id), { result })).data.data,
   reopenCompletion: async (id: number, body: ReasonRequest) =>
     (await api.post<RequestResponse<EnrollmentResponse>>(API_ENDPOINT.ENROLLMENT_REOPEN_COMPLETION(id), body)).data.data,
-  exportCourseRoster: async (courseId: number) =>
-    (await api.get<Blob>(API_ENDPOINT.ENROLLMENT_COURSE_ROSTER_EXPORT(courseId), { responseType: 'blob' })).data,
-  importFinalScores: async (courseId: number, file: File) => {
-    const form = new FormData();
-    form.append('file', file);
-    return (await api.post<RequestResponse<FinalScoreImportResponse>>(
-      API_ENDPOINT.ENROLLMENT_FINAL_SCORES_IMPORT(courseId), form,
-    )).data.data;
-  },
   getGradeReviewStatus: async (courseId: number) =>
     (await api.get<RequestResponse<GradeReviewStatusResponse>>(
       API_ENDPOINT.ENROLLMENT_GRADE_REVIEW_STATUS(courseId),

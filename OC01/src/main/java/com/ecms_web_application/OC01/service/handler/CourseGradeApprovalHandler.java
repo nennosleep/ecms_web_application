@@ -9,10 +9,12 @@ import com.ecms_web_application.OC01.entity.enums.CourseType;
 import com.ecms_web_application.OC01.entity.enums.EnrollmentStatus;
 import com.ecms_web_application.OC01.entity.enums.RequestType;
 import com.ecms_web_application.OC01.entity.request.Request;
+import com.ecms_web_application.OC01.entity.certificate.IssuedDocument;
 import com.ecms_web_application.OC01.exception.ErrorHandler;
 import com.ecms_web_application.OC01.repository.AttendanceRecordRepository;
 import com.ecms_web_application.OC01.repository.CourseRepository;
 import com.ecms_web_application.OC01.repository.EnrollmentRepository;
+import com.ecms_web_application.OC01.repository.IssuedDocumentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -32,12 +34,13 @@ public class CourseGradeApprovalHandler implements RequestHandler {
     /** Các field của payload được chuyển sang responseData khi duyệt để lưu bản chốt. */
     private static final List<String> PUBLISHED_FIELDS = List.of(
             "courseId", "courseCode", "courseTitle", "submittedAt", "submittedByName",
-            "passScore", "maxFinalScore", "maxAbsencePercent", "totalStudents",
+            "passScore", "maxCertificateScore", "maxAbsencePercent", "totalStudents",
             "passedCount", "failedCount", "noScoreCount", "grades");
 
     private final CourseRepository courseRepository;
     private final AttendanceRecordRepository attendanceRecordRepository;
     private final EnrollmentRepository enrollmentRepository;
+    private final IssuedDocumentRepository issuedDocumentRepository;
 
     @Override
     public RequestType supportedType() {
@@ -47,54 +50,53 @@ public class CourseGradeApprovalHandler implements RequestHandler {
     @Override
     public void validateCreate(RequestCreateRequest req, RequestType type) {
         if (req.getTargetEntityId() == null) {
-            throw new ErrorHandler(HttpStatus.BAD_REQUEST, "Thiếu ID khóa học cần duyệt bảng điểm");
+            throw new ErrorHandler(HttpStatus.BAD_REQUEST, "Thiếu ID khóa học cần duyệt bảng điểm chứng chỉ");
         }
         Course course = courseRepository.findById(req.getTargetEntityId())
                 .filter(x -> x.getDeletedAt() == null)
                 .orElseThrow(() -> new ErrorHandler(HttpStatus.NOT_FOUND, "Không tìm thấy khóa học"));
         if (course.getCourseType() != CourseType.OFFLINE) {
-            throw new ErrorHandler(HttpStatus.BAD_REQUEST, "Phê duyệt bảng điểm chỉ áp dụng cho khóa OFFLINE");
+            throw new ErrorHandler(HttpStatus.BAD_REQUEST, "Phê duyệt bảng điểm chứng chỉ chỉ áp dụng cho khóa OFFLINE");
         }
         if (course.getStatus() != CourseStatus.FINISHED) {
-            throw new ErrorHandler(HttpStatus.CONFLICT, "Chỉ gửi duyệt bảng điểm sau khi khóa học kết thúc");
+            throw new ErrorHandler(HttpStatus.CONFLICT, "Chỉ gửi duyệt bảng điểm chứng chỉ sau khi khóa học kết thúc");
         }
     }
 
     @Override
     public void onApprove(Request request, RequestReviewRequest review) {
-        // Không duyệt khi còn buổi chưa điểm danh: bảng điểm công bố sẽ khóa vĩnh viễn điểm danh,
+        // Không duyệt khi còn buổi chưa điểm danh: bảng điểm chứng chỉ đã chốt sẽ khóa điểm danh,
         // khiến các học viên này không thể được xét hoàn thành.
         Course course = courseRepository.findById(request.getTargetEntityId())
                 .orElseThrow(() -> new ErrorHandler(HttpStatus.NOT_FOUND, "Không tìm thấy khóa học"));
         if (course.getCourseType() == CourseType.OFFLINE) {
-            // Duyệt khi khóa chưa kết thúc sẽ khóa vĩnh viễn các buổi còn lại và bảng điểm.
+            // Duyệt khi khóa chưa kết thúc sẽ khóa vĩnh viễn các buổi còn lại và điểm chứng chỉ.
             if (course.getStatus() != CourseStatus.FINISHED) {
                 throw new ErrorHandler(HttpStatus.CONFLICT,
-                        "Chỉ duyệt bảng điểm sau khi khóa học kết thúc");
+                        "Chỉ duyệt bảng điểm chứng chỉ sau khi khóa học kết thúc");
             }
-            // Publish sẽ khóa điểm vĩnh viễn: học viên ACTIVE chưa có điểm sẽ không bao giờ hoàn thành được.
+            // Duyệt sẽ khóa điểm chứng chỉ: học viên ACTIVE chưa có điểm sẽ không thể xét hoàn thành.
             long missingScores = enrollmentRepository
                     .findByCourseIdAndStatus(course.getId(), EnrollmentStatus.ACTIVE).stream()
-                    .filter(e -> e.getFinalScore() == null)
+                    .filter(e -> resolveCertificateScore(e.getId(), course) == null)
                     .count();
             if (missingScores > 0) {
                 throw new ErrorHandler(HttpStatus.CONFLICT,
-                        "Còn " + missingScores + " học viên chưa có điểm cuối khóa — không thể duyệt bảng điểm. "
+                        "Còn " + missingScores + " học viên chưa có điểm chứng chỉ — không thể duyệt bảng điểm chứng chỉ. "
                                 + "Hãy yêu cầu giảng viên nhập đủ điểm trước khi duyệt.");
             }
             long unmarkedStudents = attendanceRecordRepository
                     .countActiveEnrollmentsWithUnmarkedSessions(course.getId(), EnrollmentStatus.ACTIVE, LocalDateTime.now());
             if (unmarkedStudents > 0) {
                 throw new ErrorHandler(HttpStatus.CONFLICT,
-                        "Còn " + unmarkedStudents + " học viên chưa điểm danh đủ buổi — không thể duyệt bảng điểm. "
+                        "Còn " + unmarkedStudents + " học viên chưa điểm danh đủ buổi — không thể duyệt bảng điểm chứng chỉ. "
                                 + "Hãy hoàn tất điểm danh trước khi duyệt.");
             }
-            // Snapshot đã gửi duyệt phải khớp danh sách ACTIVE + điểm hiện tại, nếu không bảng
-            // công bố sẽ lệch với kết quả thực tế (HV bị terminate/reserve hoặc điểm bị sửa).
+            // Snapshot đã gửi duyệt phải khớp danh sách ACTIVE + điểm chứng chỉ hiện tại.
             requireSnapshotMatchesCurrentGrades(course, request);
         }
 
-        // Chốt bảng điểm: sao lưu nguyên snapshot điểm đã duyệt vào responseData.
+        // Chốt bảng điểm chứng chỉ: sao lưu nguyên snapshot điểm đã duyệt vào responseData.
         Map<String, Object> data = new HashMap<>();
         if (request.getResponseData() != null) {
             data.putAll(request.getResponseData());
@@ -113,11 +115,11 @@ public class CourseGradeApprovalHandler implements RequestHandler {
             data.put("note", review.getNote().trim());
         }
         request.setResponseData(data);
-        log.info("[CourseGradeApprovalHandler] Đã duyệt và công bố bảng điểm cho khóa học ID: {}",
+        log.info("[CourseGradeApprovalHandler] Đã duyệt bảng điểm chứng chỉ cho khóa học ID: {}",
                 request.getTargetEntityId());
     }
 
-    /** So khớp snapshot gửi duyệt với ghi danh ACTIVE + điểm hiện tại trước khi công bố. */
+    /** So khớp snapshot gửi duyệt với ghi danh ACTIVE + điểm chứng chỉ hiện tại. */
     private void requireSnapshotMatchesCurrentGrades(Course course, Request request) {
         Map<Long, BigDecimal> snapshot = snapshotGrades(request.getPayload());
         if (snapshot == null) {
@@ -127,8 +129,9 @@ public class CourseGradeApprovalHandler implements RequestHandler {
         Map<Long, BigDecimal> current = new HashMap<>();
         for (Enrollment enrollment : enrollmentRepository
                 .findByCourseIdAndStatus(course.getId(), EnrollmentStatus.ACTIVE)) {
-            if (enrollment.getFinalScore() != null) {
-                current.put(enrollment.getId(), enrollment.getFinalScore());
+            BigDecimal certificateScore = resolveCertificateScore(enrollment.getId(), course);
+            if (certificateScore != null) {
+                current.put(enrollment.getId(), certificateScore);
             }
         }
         boolean changed = snapshot.size() != current.size();
@@ -143,7 +146,7 @@ public class CourseGradeApprovalHandler implements RequestHandler {
         }
         if (changed) {
             throw new ErrorHandler(HttpStatus.CONFLICT,
-                    "Danh sách học viên hoặc điểm cuối khóa đã thay đổi sau khi gửi duyệt — không thể duyệt bảng điểm cũ. "
+                    "Danh sách học viên hoặc điểm chứng chỉ đã thay đổi sau khi gửi duyệt — không thể duyệt bảng điểm cũ. "
                             + "Hãy từ chối và yêu cầu giảng viên gửi duyệt lại.");
         }
     }
@@ -158,7 +161,7 @@ public class CourseGradeApprovalHandler implements RequestHandler {
                 return null;
             }
             Long enrollmentId = toLong(row.get("enrollmentId"));
-            BigDecimal score = toDecimal(row.get("finalScore"));
+            BigDecimal score = toDecimal(row.get("certificateScore"));
             if (enrollmentId == null || score == null) {
                 return null;
             }
@@ -192,8 +195,24 @@ public class CourseGradeApprovalHandler implements RequestHandler {
         return null;
     }
 
+    /** Điểm chứng chỉ lấy từ phiếu điểm (IssuedDocument.scores), ưu tiên cột tổng kết. */
+    private BigDecimal resolveCertificateScore(Long enrollmentId, Course course) {
+        if (enrollmentId == null) return null;
+        String documentKind = course != null && course.getCertificateTypeId() != null ? "CERTIFICATE" : "TRANSCRIPT";
+        for (IssuedDocument doc : issuedDocumentRepository
+                .findByEnrollmentIdAndDocumentKindOrderByCreatedAtDesc(enrollmentId, documentKind)) {
+            if (doc == null || doc.getScores() == null || doc.getScores().isEmpty()) continue;
+            Map<String, Object> scores = doc.getScores();
+            for (String key : List.of("certificateScore", "TOTAL", "total", "overall", "OVERALL")) {
+                Object val = scores.get(key);
+                if (val instanceof Number num) return BigDecimal.valueOf(num.doubleValue());
+            }
+        }
+        return null;
+    }
+
     @Override
-    public void onReject(Request request, RequestReviewRequest review) {        log.info("[CourseGradeApprovalHandler] Từ chối bảng điểm cho khóa học ID: {}, lý do: {}",
+    public void onReject(Request request, RequestReviewRequest review) {        log.info("[CourseGradeApprovalHandler] Từ chối bảng điểm chứng chỉ cho khóa học ID: {}, lý do: {}",
                 request.getTargetEntityId(), review.getNote());
     }
 }

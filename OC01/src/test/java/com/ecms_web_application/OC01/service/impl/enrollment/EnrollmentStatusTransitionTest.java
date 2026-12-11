@@ -7,6 +7,7 @@ import com.ecms_web_application.OC01.dto.request.enrollment.ReserveEnrollmentReq
 import com.ecms_web_application.OC01.dto.request.enrollment.TerminateEnrollmentRequest;
 import com.ecms_web_application.OC01.entity.Account;
 import com.ecms_web_application.OC01.entity.Enrollment;
+import com.ecms_web_application.OC01.entity.certificate.IssuedDocument;
 import com.ecms_web_application.OC01.entity.EnrollmentStatusLog;
 import com.ecms_web_application.OC01.entity.Role;
 import com.ecms_web_application.OC01.entity.course.Course;
@@ -25,6 +26,7 @@ import com.ecms_web_application.OC01.repository.CourseResourceRepository;
 import com.ecms_web_application.OC01.repository.EnrollmentRepository;
 import com.ecms_web_application.OC01.repository.EnrollmentStatusLogRepository;
 import com.ecms_web_application.OC01.repository.InvoiceRepository;
+import com.ecms_web_application.OC01.repository.IssuedDocumentRepository;
 import com.ecms_web_application.OC01.repository.LeadRepository;
 import com.ecms_web_application.OC01.repository.ProgressRepository;
 import com.ecms_web_application.OC01.repository.RequestRepository;
@@ -90,6 +92,7 @@ class EnrollmentStatusTransitionTest {
     @Mock PlatformTransactionManager transactionManager;
     @Mock RequestRepository requestRepository;
     @Mock ApplicationEventPublisher eventPublisher;
+    @Mock IssuedDocumentRepository issuedDocumentRepository;
     @InjectMocks EnrollmentServiceImpl service;
 
     @BeforeEach
@@ -227,7 +230,10 @@ class EnrollmentStatusTransitionTest {
     void activeBecomesCompletedWithAuditLog() {
         setCurrentAccount("INSTRUCTOR");
         Enrollment enrollment = enrollment(EnrollmentStatus.ACTIVE);
-        enrollment.setFinalScore(BigDecimal.valueOf(80));
+        IssuedDocument doc = new IssuedDocument();
+        doc.setEnrollmentId(1L);
+        doc.setScores(Map.of("TOTAL", BigDecimal.valueOf(80)));
+        when(issuedDocumentRepository.findByEnrollmentIdOrderByCreatedAtDesc(1L)).thenReturn(List.of(doc));
         Course course = course(CourseType.OFFLINE, CourseStatus.FINISHED);
         course.setTeacher(currentAccount());
         stubBase(enrollment, course);

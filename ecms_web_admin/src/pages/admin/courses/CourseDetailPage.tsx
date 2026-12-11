@@ -46,7 +46,7 @@ import CourseEnrollmentList from '@/components/course/CourseEnrollmentList';
 
 import { courseApi } from '@/services/api/course';
 import type { CourseDetailResponse } from '@/services/types/course';
-import { resolveMaxFinalScore } from '@/utils/courseScore';
+import { resolveMaxCertificateScore } from '@/utils/courseScore';
 
 const { Text } = Typography;
 
@@ -387,7 +387,10 @@ const CourseDetailPage = () => {
           courseId={courseId}
           courseType={course.courseType}
           courseStatus={course.status}
-          maxScore={resolveMaxFinalScore(course)}
+          maxCertificateScore={resolveMaxCertificateScore(course)}
+          certificateTypeId={course.certificateTypeId}
+          certificateTypeCode={course.certificateTypeCode}
+          course={course}
         />
       ),
     },

@@ -7,6 +7,7 @@ import com.ecms_web_application.OC01.entity.Enrollment;
 import com.ecms_web_application.OC01.entity.EnrollmentStatusLog;
 import com.ecms_web_application.OC01.entity.Role;
 import com.ecms_web_application.OC01.entity.Student;
+import com.ecms_web_application.OC01.entity.certificate.IssuedDocument;
 import com.ecms_web_application.OC01.entity.course.Course;
 import com.ecms_web_application.OC01.entity.course.Session;
 import com.ecms_web_application.OC01.entity.enums.AttendanceStatus;
@@ -27,6 +28,7 @@ import com.ecms_web_application.OC01.repository.CourseResourceRepository;
 import com.ecms_web_application.OC01.repository.EnrollmentRepository;
 import com.ecms_web_application.OC01.repository.EnrollmentStatusLogRepository;
 import com.ecms_web_application.OC01.repository.InvoiceRepository;
+import com.ecms_web_application.OC01.repository.IssuedDocumentRepository;
 import com.ecms_web_application.OC01.repository.LeadRepository;
 import com.ecms_web_application.OC01.repository.ProgressRepository;
 import com.ecms_web_application.OC01.repository.RequestRepository;
@@ -97,6 +99,7 @@ class CourseCompletionTest {
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock RequestRepository requestRepository;
     @Mock RequestService requestService;
+    @Mock IssuedDocumentRepository issuedDocumentRepository;
     @InjectMocks EnrollmentServiceImpl service;
 
     private Course course;
@@ -121,7 +124,6 @@ class CourseCompletionTest {
         enrollment.setStudentId(STUDENT_ID);
         enrollment.setStatus(EnrollmentStatus.ACTIVE);
         enrollment.setEnrolledAt(LocalDateTime.now().minusDays(30));
-        enrollment.setFinalScore(new BigDecimal("85"));
 
         Student student = new Student();
         student.setId(STUDENT_ID);
@@ -147,6 +149,8 @@ class CourseCompletionTest {
         lenient().when(sessionRepository.findConductedSessions(anyLong(), any())).thenReturn(List.of());
         lenient().when(attendanceRepository.findByEnrollmentIdAndSessionIdIn(anyLong(), anySet()))
                 .thenReturn(List.of());
+        lenient().when(issuedDocumentRepository.findByEnrollmentIdOrderByCreatedAtDesc(ENROLLMENT_ID))
+                .thenReturn(List.of(documentWithScore("85")));
     }
 
     @AfterEach
@@ -182,14 +186,14 @@ class CourseCompletionTest {
     }
 
     @Test
-    void completionBlockedWhenFinalScoreMissing() {
-        enrollment.setFinalScore(null);
+    void completionBlockedWhenCertificateScoreMissing() {
+        when(issuedDocumentRepository.findByEnrollmentIdOrderByCreatedAtDesc(ENROLLMENT_ID)).thenReturn(List.of());
 
         ErrorHandler error = assertThrows(ErrorHandler.class,
                 () -> service.complete(ENROLLMENT_ID, new CompleteEnrollmentRequest(CompletionResult.PASSED)));
 
         assertEquals(HttpStatus.CONFLICT, error.getStatus());
-        assertEquals("Cần ghi nhận điểm cuối khóa trước khi xét hoàn thành", error.getMessage());
+        assertEquals("Cần nhập điểm chứng chỉ trước khi xét hoàn thành", error.getMessage());
         verify(enrollmentRepository, never()).save(any(Enrollment.class));
     }
 
@@ -211,7 +215,8 @@ class CourseCompletionTest {
 
     @Test
     void passedBelowApprovedPassScoreIsBlocked() {
-        enrollment.setFinalScore(new BigDecimal("40"));
+        when(issuedDocumentRepository.findByEnrollmentIdOrderByCreatedAtDesc(ENROLLMENT_ID))
+                .thenReturn(List.of(documentWithScore("40")));
 
         ErrorHandler error = assertThrows(ErrorHandler.class,
                 () -> service.complete(ENROLLMENT_ID, new CompleteEnrollmentRequest(CompletionResult.PASSED)));
@@ -223,7 +228,8 @@ class CourseCompletionTest {
 
     @Test
     void failedResultIsAllowedForLowScore() {
-        enrollment.setFinalScore(new BigDecimal("40"));
+        when(issuedDocumentRepository.findByEnrollmentIdOrderByCreatedAtDesc(ENROLLMENT_ID))
+                .thenReturn(List.of(documentWithScore("40")));
 
         service.complete(ENROLLMENT_ID, new CompleteEnrollmentRequest(CompletionResult.FAILED));
 
@@ -309,6 +315,14 @@ class CourseCompletionTest {
         record.setSessionId(sessionId);
         record.setStatus(status);
         return record;
+    }
+
+    private IssuedDocument documentWithScore(String total) {
+        IssuedDocument document = new IssuedDocument();
+        document.setId(1L);
+        document.setEnrollmentId(ENROLLMENT_ID);
+        document.setScores(Map.of("TOTAL", new BigDecimal(total)));
+        return document;
     }
 
     private void login(String roleCode, Long accountId) {
