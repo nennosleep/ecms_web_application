@@ -4,13 +4,16 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
  * Tự động chuẩn hóa student_code cũ (2 chữ số cuối -> 4 chữ số cuối: STDyyyyMM00xx) khi khởi động.
+ * Mặc định tắt sau khi đã migrate xong dữ liệu cũ; bật lại qua app.migration.student-code.enabled=true nếu cần.
  */
 @Component
+@ConditionalOnProperty(name = "app.migration.student-code.enabled", havingValue = "true")
 @RequiredArgsConstructor
 @Slf4j
 public class StudentCodeMigrationRunner implements ApplicationRunner {
