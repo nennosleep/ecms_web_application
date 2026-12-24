@@ -28,12 +28,12 @@ spring:
         read-timeout-ms: ${FACE_AI_READ_TIMEOUT_MS:15000}
 
   # ══════════════════════════════════════════════════════════════
-  # DATASOURCE — PostgreSQL (Neon Pooler)
+  # DATASOURCE — PostgreSQL
   # ══════════════════════════════════════════════════════════════
   datasource:
-    url: jdbc:postgresql://ep-still-thunder-b34jmg2d-pooler.c-4.ap-southeast-1.aws.neon.tech:5432/neondb?sslmode=require
-    username: neondb_owner
-    password: npg_p9oKTEZSe0DV
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ecms_local}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:}
     driver-class-name: org.postgresql.Driver
 
     hikari:
