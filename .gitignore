@@ -36,10 +36,10 @@ lerna-debug.log*
 *.njsproj
 *.sln
 *.sw?
-OC01/env
+Backend_ECMS/env
 
 # Runtime-private files (certificate PDFs are served through authorized endpoints)
-OC01/private-storage/
+Backend_ECMS/private-storage/
 
 # AI & Trae Documents
 .trae/

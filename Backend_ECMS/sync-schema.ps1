@@ -1,11 +1,11 @@
-# Đồng bộ OC01/database/ecms.dbml với schema public hiện tại trên Neon.
+﻿# Đồng bộ Backend_ECMS/database/ecms.dbml với schema public hiện tại trên Neon/Local.
 #
-#   .\OC01\sync-schema.ps1            # xem trước (in ra stdout, không ghi file)
-#   .\OC01\sync-schema.ps1 -Check     # exit 1 nếu ecms.dbml đang lệch Neon
-#   .\OC01\sync-schema.ps1 -Write     # ghi đè ecms.dbml
-#   .\OC01\sync-schema.ps1 -Full -Write   # sinh lại toàn bộ, bỏ Note thủ công
+#   .\Backend_ECMS\sync-schema.ps1            # xem trước (in ra stdout, không ghi file)
+#   .\Backend_ECMS\sync-schema.ps1 -Check     # exit 1 nếu ecms.dbml đang lệch DB
+#   .\Backend_ECMS\sync-schema.ps1 -Write     # ghi đè ecms.dbml
+#   .\Backend_ECMS\sync-schema.ps1 -Full -Write   # sinh lại toàn bộ, bỏ Note thủ công
 #
-# Kết nối lấy từ OC01/src/main/resources/application.yaml.
+# Kết nối lấy từ Backend_ECMS/src/main/resources/application.yaml.
 # Có thể override:  $env:ECMS_DATABASE_URL = 'postgresql://user:pass@host/db?sslmode=require'
 #
 # Yêu cầu: Python 3 + psycopg2 (pip install psycopg2-binary)

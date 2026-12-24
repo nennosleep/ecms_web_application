@@ -2,11 +2,11 @@ spring:
   config:
     import:
       - optional:file:./.env[.properties]
-      - optional:file:./OC01/.env[.properties]
+      - optional:file:./Backend_ECMS/.env[.properties]
       - optional:file:./env[.properties]
-      - optional:file:./OC01/env[.properties]
+      - optional:file:./Backend_ECMS/env[.properties]
   application:
-    name: OC01
+    name: Backend_ECMS
 
   # ══════════════════════════════════════════════════════════════
   # AI

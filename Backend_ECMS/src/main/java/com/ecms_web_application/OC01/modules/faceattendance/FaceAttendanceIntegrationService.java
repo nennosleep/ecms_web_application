@@ -1,4 +1,4 @@
-package com.ecms_web_application.OC01.AnotherService;
+package com.ecms_web_application.OC01.modules.faceattendance;
 
 import com.ecms_web_application.OC01.config.SecurityUtils;
 import com.ecms_web_application.OC01.dto.request.enrollment.SaveSessionAttendanceRequest;
